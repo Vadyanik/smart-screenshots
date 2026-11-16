@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.1+mc26.3
+- Before/after is no longer limited to two shots: every shot from the same place is a slice of the
+  image with its own draggable divider; click timeline thumbnails to add or remove shots.
+
 ## 1.15.0+mc26.3
 - Profile shot list shows the gear as icons next to each sighting (purple dot: enchanted, cyan dot: trim),
   so you can see how a player's look changed over time.

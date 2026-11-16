@@ -8,7 +8,7 @@
   "smartshots.export.ok": "Exported %s shots to the exports folder",
   "smartshots.export.fail": "Export failed (see the log)",
   "smartshots.compare.title": "Before / after",
-  "smartshots.compare.hint": "Drag the divider · click: set B · right click: set A · S: swap",
+  "smartshots.compare.hint": "Drag the dividers · click a thumbnail to add or remove it",
   "smartshots.viewer.compare": "Same place over time (T)",
   "smartshots.viewer.compare.none": "No other shots from about here and in this direction",
   "smartshots.button.settings": "Settings",
