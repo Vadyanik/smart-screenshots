@@ -949,6 +949,16 @@ final class MaskJob {
 							}
 						}
 					}
+					String[] gear = entities.playerGear.get(value);
+					if (gear != null && m.playerGear(value) == null) {
+						m.putPlayerGear(value, gear);
+						for (String g : gear) {
+							var piece = dev.vadyanik.smartshots.storage.Gear.parse(g);
+							if (piece != null) {
+								name(m, "item|" + piece.id(), entities.names.get("item|" + piece.id()));
+							}
+						}
+					}
 					String styled = entities.playerNames.get(value);
 					if (styled != null) {
 						if (m.playerNames == null) {

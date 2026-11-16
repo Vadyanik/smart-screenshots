@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.0+mc26.3
+- Shots now store each player's visible gear: armor (with trims and whether it glows enchanted, never
+  which enchantments) and both hand items (also marked enchanted or not). Shown in the player tooltips
+  in the viewer and in the profile shot list. Old shots simply have no armor data.
+
 ## 1.13.0+mc26.3
 - Middle click on another player in the world (aim at them, up to 96 blocks, not through walls) opens
   their profile instead of picking. Can be turned off in Settings.

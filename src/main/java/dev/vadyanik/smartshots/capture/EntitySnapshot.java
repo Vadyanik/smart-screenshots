@@ -1,6 +1,10 @@
 package dev.vadyanik.smartshots.capture;
 
+import dev.vadyanik.smartshots.storage.Gear;
 import dev.vadyanik.smartshots.storage.ShotMask;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import dev.vadyanik.smartshots.storage.StyledNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -57,6 +61,8 @@ final class EntitySnapshot {
 	final Map<String, double[]> playerPos = new HashMap<>();
 	/** Nickname -> {main hand, off hand} item ids ("" = empty). */
 	final Map<String, String[]> playerItems = new HashMap<>();
+	/** Nickname -> six gear slots ({@link dev.vadyanik.smartshots.storage.Gear}). */
+	final Map<String, String[]> playerGear = new HashMap<>();
 
 	static EntitySnapshot take(Minecraft mc, FrameView view) {
 		EntitySnapshot snap = new EntitySnapshot();
@@ -103,6 +109,7 @@ final class EntitySnapshot {
 			snap.playerIds.put(nick, p.getUUID().toString());
 			snap.playerPos.put(nick, new double[]{p.getX(), p.getY(), p.getZ()});
 			snap.playerItems.put(nick, held(p, snap.names));
+			snap.playerGear.put(nick, gear(p, snap.names));
 			if (!snap.playerNames.containsKey(nick)) {
 				String json = StyledNames.capture(mc, nick, p.getUUID(), p);
 				if (json != null) {
@@ -131,6 +138,30 @@ final class EntitySnapshot {
 		String main = itemId(p.getMainHandItem(), names);
 		String off = itemId(p.getOffhandItem(), names);
 		return new String[]{main == null ? "" : main, off == null ? "" : off};
+	}
+
+	/** Visible gear of a player: hands, then head, chest, legs, feet ({@link Gear}). */
+	static String[] gear(Player p, Map<String, String> names) {
+		EquipmentSlot[] slots = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND, EquipmentSlot.HEAD,
+			EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+		String[] out = new String[slots.length];
+		for (int i = 0; i < slots.length; i++) {
+			ItemStack stack = p.getItemBySlot(slots[i]);
+			String id = itemId(stack, names);
+			if (id == null) {
+				out[i] = "";
+				continue;
+			}
+			String pattern = "";
+			String material = "";
+			ArmorTrim trim = i >= 2 ? stack.get(DataComponents.TRIM) : null;
+			if (trim != null) {
+				pattern = trim.pattern().unwrapKey().map(k -> k.identifier().toString()).orElse("");
+				material = trim.material().unwrapKey().map(k -> k.identifier().toString()).orElse("");
+			}
+			out[i] = Gear.encode(id, stack.hasFoil(), pattern, material);
+		}
+		return out;
 	}
 
 	/** Item id of a non-empty stack; records its name under "item|&lt;id&gt;". */

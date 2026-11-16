@@ -175,6 +175,9 @@ public final class PlayerMeet {
 				String[] held = EntitySnapshot.held(pl, meta.names);
 				meta.putPlayerItems(nick, held[0], held[1]);
 			}
+			if (pl != null && meta.playerGear(nick) == null) {
+				meta.putPlayerGear(nick, EntitySnapshot.gear(pl, meta.names));
+			}
 			StyledNames.record(meta, mc, nick, e.getKey(), pl);
 		}
 	}

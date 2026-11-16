@@ -51,6 +51,11 @@ public class ShotMeta {
 	 */
 	public Map<String, List<String>> playerItems = new LinkedHashMap<>();
 	/**
+	 * Player nickname -> visible gear, see {@link Gear} (6 slots: main hand, off hand, head, chest,
+	 * legs, feet). Null or missing on old shots.
+	 */
+	public Map<String, List<String>> playerGear = new LinkedHashMap<>();
+	/**
 	 * Mobs renamed with a name tag, {@code "<entity type id>|<name>"} (see {@link ShotMask#NAMED}).
 	 * May be null on old shots.
 	 */
@@ -113,6 +118,33 @@ public class ShotMeta {
 			playerItems = new LinkedHashMap<>();
 		}
 		playerItems.put(nick, List.of(main, off));
+	}
+
+	public void putPlayerGear(String nick, String[] gear) {
+		if (gear == null || gear.length != Gear.SLOTS || Gear.allEmpty(gear)) {
+			return;
+		}
+		if (playerGear == null) {
+			playerGear = new LinkedHashMap<>();
+		}
+		playerGear.put(nick, List.of(gear));
+	}
+
+	/** Six gear slots of the player (nickname case-insensitive), or null when unknown. */
+	public List<String> playerGear(String nick) {
+		if (playerGear == null || nick == null) {
+			return null;
+		}
+		List<String> v = playerGear.get(nick);
+		if (v == null) {
+			for (Map.Entry<String, List<String>> e : playerGear.entrySet()) {
+				if (e.getKey().equalsIgnoreCase(nick)) {
+					v = e.getValue();
+					break;
+				}
+			}
+		}
+		return v != null && v.size() == Gear.SLOTS ? v : null;
 	}
 
 	/** {@code [main hand, off hand]} of the player (nickname case-insensitive), or null when unknown. */

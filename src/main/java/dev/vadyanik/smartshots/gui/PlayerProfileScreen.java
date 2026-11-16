@@ -978,15 +978,9 @@ public class PlayerProfileScreen extends Screen {
 				String met = Component.translatable("smartshots.profile.first_meeting").getString();
 				g.text(font, met, x + w - 10 - font.width(met), ry + 15, Trigger.NEW_PLAYER.color, false);
 			}
-			List<Component> tip = null;
-			if (held != null) {
-				tip = new ArrayList<>();
-				for (int hand = 0; hand < 2; hand++) {
-					if (!held.get(hand).isEmpty()) {
-						tip.add(Component.translatable(hand == 0 ? "smartshots.info.main_hand" : "smartshots.info.off_hand",
-							Names.item(held.get(hand), m.names)));
-					}
-				}
+			List<Component> tip = dev.vadyanik.smartshots.storage.Gear.lines(m, s.nickThere);
+			if (tip.isEmpty()) {
+				tip = null;
 			}
 			hits.add(new Hit(x + 4, ry, w - 8, ROW_H - 2, () -> openViewer(all, s.shot), tip));
 		}

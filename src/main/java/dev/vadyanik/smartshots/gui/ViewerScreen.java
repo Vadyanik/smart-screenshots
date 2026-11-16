@@ -572,7 +572,7 @@ public class ViewerScreen extends Screen {
 			for (String p : m.players) {
 				double[] pos = m.playerPos(p);
 				List<String> held = m.playerItems(p);
-				if (pos == null && held == null) {
+				if (pos == null && held == null && m.playerGear(p) == null) {
 					continue;
 				}
 				boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + 12 && mouseY > TOP_H;
@@ -595,16 +595,13 @@ public class ViewerScreen extends Screen {
 				tip.add(Component.literal(p).withStyle(net.minecraft.ChatFormatting.WHITE));
 				if (held != null) {
 					for (int h = 0; h < 2; h++) {
-						String id = held.get(h);
-						if (id.isEmpty()) {
-							continue;
+						if (!held.get(h).isEmpty()) {
+							ChipIcons.draw(g, ShotMask.ITEM + held.get(h), m, ix, y + 1, 10);
+							ix += 11;
 						}
-						ChipIcons.draw(g, ShotMask.ITEM + id, m, ix, y + 1, 10);
-						ix += 11;
-						tip.add(Component.translatable(h == 0 ? "smartshots.info.main_hand" : "smartshots.info.off_hand",
-							Names.item(id, m.names)).withColor(Theme.TEXT_DIM));
 					}
 				}
+				tip.addAll(dev.vadyanik.smartshots.storage.Gear.lines(m, p));
 				if (pos != null) {
 					tip.add(Component.literal(c).withColor(Theme.CYAN));
 				}

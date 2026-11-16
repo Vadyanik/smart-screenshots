@@ -415,6 +415,7 @@ public final class SceneAnalyzer {
 				meta.putPlayerPos(nick, p.getX(), p.getY(), p.getZ());
 				String[] held = EntitySnapshot.held(p, meta.names);
 				meta.putPlayerItems(nick, held[0], held[1]);
+				meta.putPlayerGear(nick, EntitySnapshot.gear(p, meta.names));
 				StyledNames.record(meta, mc, nick, p.getUUID(), p);
 			} else if (e.hasCustomName() && e.getCustomName() != null) {
 				String name = e.getCustomName().getString();
