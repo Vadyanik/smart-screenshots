@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0+mc26.3
+- Fan list: players you mark with the star on their profile get a shot every time they are well in view,
+  not just on the first meeting. Each fan gets at most one shot per pause (Settings, default 10 minutes,
+  remembered across sessions), so turning around doesn't pile up photos. New "Fan" shot type, filter and
+  search (`type:fan`, tag `fan:<nick>`).
+
 ## 1.16.1+mc26.3
 - /find: the answer ("в сети на сервере ..." / "не в сети") is picked out from join notices and chat that
   mention the nick; offline is shown grey, online green.

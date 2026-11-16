@@ -93,7 +93,7 @@ public class GalleryScreen extends Screen {
 
 	enum Filter {
 		ALL("all", null), MANUAL("manual", Trigger.MANUAL), ADVANCEMENT("advancement", Trigger.ADVANCEMENT),
-		NEW_PLAYER("new_player", Trigger.NEW_PLAYER);
+		NEW_PLAYER("new_player", Trigger.NEW_PLAYER), FAN("fan", Trigger.FAN);
 
 		final String key;
 		final @Nullable Trigger trigger;
@@ -1000,7 +1000,7 @@ public class GalleryScreen extends Screen {
 			bx += badge(g, bx, y + 4, Ui.TROPHY, null, Theme.GOLD);
 		} else if (trig == Trigger.AUTO) {
 			bx += badge(g, bx, y + 4, Ui.CLOCK, null, Theme.GREEN);
-		} else if (trig == Trigger.NEW_PLAYER) {
+		} else if (trig == Trigger.NEW_PLAYER || trig == Trigger.FAN) {
 			bx += badge(g, bx, y + 4, Ui.PERSON, null, trig.color);
 		}
 		if (shot.meta.tags.contains("freecam")) {

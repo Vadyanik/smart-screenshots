@@ -2,6 +2,7 @@ package dev.vadyanik.smartshots.capture;
 
 import dev.vadyanik.smartshots.config.SmartShotsConfig;
 import dev.vadyanik.smartshots.gui.ShotToast;
+import dev.vadyanik.smartshots.storage.FanList;
 import dev.vadyanik.smartshots.storage.SeenPlayers;
 import dev.vadyanik.smartshots.storage.ShotMeta;
 import dev.vadyanik.smartshots.storage.StyledNames;
@@ -60,7 +61,7 @@ public final class PlayerMeet {
 	/** Main thread, every client tick while in a world (from {@link CaptureScheduler#tick}). */
 	static void tick(Minecraft mc, boolean schedulerBusy) {
 		SmartShotsConfig cfg = SmartShotsConfig.get();
-		if (!cfg.meetEnabled || mc.level == null || mc.player == null) {
+		if (!(cfg.meetEnabled || FanList.active()) || mc.level == null || mc.player == null) {
 			reset();
 			return;
 		}
@@ -124,8 +125,19 @@ public final class PlayerMeet {
 			ShotToast.suppressed = false;
 			return;
 		}
-		CaptureService.captureMeeting(mc, met);
-		SeenPlayers.add(met);
+		Map<UUID, String> fresh = new LinkedHashMap<>();
+		for (Map.Entry<UUID, String> e : met.entrySet()) {
+			if (!SeenPlayers.isKnown(e.getKey(), e.getValue())) {
+				fresh.put(e.getKey(), e.getValue());
+			}
+		}
+		if (!fresh.isEmpty()) {
+			CaptureService.captureMeeting(mc, fresh);
+			SeenPlayers.add(fresh);
+		} else {
+			CaptureService.captureFan(mc, met);
+		}
+		FanList.mark(met);
 		cooldownUntil = now + SmartShotsConfig.get().meetCooldownSeconds * 1000L;
 	}
 
@@ -156,9 +168,13 @@ public final class PlayerMeet {
 
 	/** Records the met players on the shot: tag {@code met:<nick>}, plus players / playerIds. */
 	static void tag(ShotMeta meta, Map<UUID, String> met) {
+		tag(meta, met, "met:");
+	}
+
+	static void tag(ShotMeta meta, Map<UUID, String> met, String prefix) {
 		for (Map.Entry<UUID, String> e : met.entrySet()) {
 			String nick = e.getValue();
-			String tag = "met:" + nick;
+			String tag = prefix + nick;
 			if (!meta.tags.contains(tag)) {
 				meta.tags.add(tag);
 			}
@@ -208,8 +224,9 @@ public final class PlayerMeet {
 				continue;
 			}
 			String name = p.getPlainTextName();
-			if (SeenPlayers.isKnown(p.getUUID(), name)) {
-				continue;
+			boolean known = SeenPlayers.isKnown(p.getUUID(), name);
+			if (known ? !FanList.due(name) : !SmartShotsConfig.get().meetEnabled) {
+				continue; // met before and not a fan whose pause is over (or new players are off)
 			}
 			if (view == null) {
 				view = new SceneAnalyzer.View(camera, mc);

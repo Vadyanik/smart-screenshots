@@ -416,6 +416,18 @@ public class PlayerProfileScreen extends Screen {
 			}));
 		}
 
+		if (!data.nick.isBlank()) {
+			int fx = sx - 6 - (data.sightings.isEmpty() ? 0 : font.width(Component.translatable("smartshots.profile.in_gallery")) + 34 + 4) - 20;
+			boolean fan = dev.vadyanik.smartshots.storage.FanList.isFan(data.nick);
+			FlatButton fanBtn = FlatButton.icon(fx, 6, fan ? Ui.STAR : Ui.STAR_EMPTY,
+				Component.translatable(fan ? "smartshots.profile.fan.remove" : "smartshots.profile.fan"), b -> {
+					dev.vadyanik.smartshots.storage.FanList.toggle(data.nick);
+					rebuildWidgets();
+				});
+			fanBtn.setSelected(fan);
+			addRenderableWidget(fanBtn);
+		}
+
 		int skinH = Mth.clamp((height - TOP_H) / 2, 90, 200);
 		int skinW = Math.min(leftW - PAD * 2, skinH * 3 / 4);
 		skinWidget = new PlayerSkinWidget(skinW, skinH, minecraft.getEntityModels(), () -> ChipIcons.skin(data.skinNick, data.skinMeta));

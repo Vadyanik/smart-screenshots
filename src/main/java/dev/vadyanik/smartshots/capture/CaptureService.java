@@ -135,6 +135,14 @@ public final class CaptureService {
 		}
 	}
 
+	/** A fan-list shot ({@link PlayerMeet}): fans in view again, tagged {@code fan:<nick>}. */
+	static void captureFan(Minecraft mc, java.util.Map<java.util.UUID, String> fans) {
+		capture(mc, Trigger.FAN, List.of(), List.of());
+		if (!PENDING.isEmpty() && PENDING.getLast().meta.trigger() == Trigger.FAN) {
+			PlayerMeet.tag(PENDING.getLast().meta, fans, "fan:");
+		}
+	}
+
 	/** After the scene analysis of a request. */
 	private static void analyzed(Minecraft mc, Request r) {
 		if (r.meta.trigger() == Trigger.NEW_PLAYER) {
@@ -418,7 +426,7 @@ public final class CaptureService {
 		Trigger trigger = saved.meta().trigger();
 		SmartShotsConfig.Notify notify = switch (trigger) {
 			case MANUAL -> SmartShotsConfig.get().manualNotify;
-			case ADVANCEMENT, NEW_PLAYER -> SmartShotsConfig.get().autoNotify;
+			case ADVANCEMENT, NEW_PLAYER, FAN -> SmartShotsConfig.get().autoNotify;
 			default -> SmartShotsConfig.Notify.NONE; // interval shots are silent
 		};
 		Path file = saved.file();

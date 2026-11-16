@@ -131,6 +131,7 @@ public final class ScreenshotStore {
 			case AUTO -> "_auto";
 			case ADVANCEMENT -> "_advancement";
 			case NEW_PLAYER -> "_player";
+			case FAN -> "_fan";
 			default -> "";
 		};
 		int n = 1;

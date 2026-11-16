@@ -39,6 +39,12 @@ public final class SmartShotsConfig {
 	/** Min time between two meeting shots; newcomers seen meanwhile share one shot after it. */
 	public int meetCooldownSeconds = 30;
 
+	/** Players shot again and again, not just on the first meeting (see storage.FanList). */
+	public boolean fanEnabled = true;
+	public java.util.List<String> fans = new java.util.ArrayList<>();
+	/** Min time between two shots of the same fan. */
+	public int fanCooldownMinutes = 10;
+
 	/** Worlds / servers / sub-worlds where new players are ignored (see storage.MeetBlacklist). */
 	public java.util.List<String> meetBlacklist = new java.util.ArrayList<>();
 	/** Ids of the built-in blocked places (server lobbies) the user turned back on. */
@@ -175,6 +181,10 @@ public final class SmartShotsConfig {
 		archiveAfterDays = Math.clamp(archiveAfterDays, 7, 365);
 		meetGatherSeconds = Math.clamp(meetGatherSeconds, 0f, 5f);
 		meetCooldownSeconds = Math.clamp(meetCooldownSeconds, 0, 300);
+		fanCooldownMinutes = Math.clamp(fanCooldownMinutes, 1, 240);
+		if (fans == null) {
+			fans = new java.util.ArrayList<>();
+		}
 		if (meetBlacklist == null) {
 			meetBlacklist = new java.util.ArrayList<>();
 		}

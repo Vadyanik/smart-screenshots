@@ -352,6 +352,7 @@ public final class Query {
 			case "new_player", "newplayer", "new", "player", "players", "meet", "meeting", "met", "first_meet",
 				"новый", "новый_игрок", "новый игрок", "новые", "новые_игроки", "новые игроки", "игрок", "игроки",
 				"знакомство", "знакомства", "встреча", "встречи" -> Trigger.NEW_PLAYER;
+			case "fan", "fans", "фан", "фаны", "фанат", "фанаты" -> Trigger.FAN;
 			default -> null;
 		};
 		if (wanted == null) {

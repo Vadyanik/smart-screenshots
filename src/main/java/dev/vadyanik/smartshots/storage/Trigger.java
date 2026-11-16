@@ -8,6 +8,8 @@ public enum Trigger {
 	ADVANCEMENT("advancement", 0xFFF2C14E),
 	/** First time the player saw another player (see capture.PlayerMeet). */
 	NEW_PLAYER("new_player", 0xFFE879C9),
+	/** A fan-list player in view again (see storage.FanList). */
+	FAN("fan", 0xFFFF9F43),
 	UNKNOWN("unknown", 0xFF9A9A9A);
 
 	public final String id;
