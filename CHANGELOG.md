@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0+mc26.3
+- Profile shot list shows the gear as icons next to each sighting (purple dot: enchanted, cyan dot: trim),
+  so you can see how a player's look changed over time.
+- Gallery: export button next to the search. Everything currently shown (any search) is copied with its
+  metadata into `screenshots/exports/<query>-<time>/` and the folder opens.
+- Viewer: "same place over time" (clock button, T). Shots from about the same spot and view direction
+  (8 blocks, 35 degrees) open in a before/after slider with a timeline.
+
 ## 1.14.0+mc26.3
 - Shots now store each player's visible gear: armor (with trims and whether it glows enchanted, never
   which enchantments) and both hand items (also marked enchanted or not). Shown in the player tooltips

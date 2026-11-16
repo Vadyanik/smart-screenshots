@@ -132,6 +132,8 @@ public class ViewerScreen extends Screen {
 		x -= 22;
 		shareButton = addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.SHARE, Component.translatable("smartshots.viewer.share"), b -> share()));
 		x -= 22;
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.CLOCK, Component.translatable("smartshots.viewer.compare"), b -> openCompare()));
+		x -= 22;
 		addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.EDIT, Component.translatable("smartshots.viewer.edit"), b -> openEditor()));
 		x -= 22;
 		if (XaeroBridge.worldMapLoaded()) {
@@ -159,6 +161,45 @@ public class ViewerScreen extends Screen {
 			imageCopyOk = ok;
 			imageCopyAt = System.currentTimeMillis();
 		});
+	}
+
+	/** Same place, same view direction: the shots of the same world within a few blocks and degrees. */
+	private List<Library.Shot> similarShots() {
+		ShotMeta m = shot().meta;
+		List<Library.Shot> out = new ArrayList<>();
+		Library lib = GalleryScreen.library;
+		if (lib == null || m.dimension == null) {
+			return out;
+		}
+		for (Library.Shot o : lib.shots) {
+			ShotMeta om = o.meta;
+			if (o != shot() && (o.location != shot().location || !m.dimension.equals(om.dimension))) {
+				continue;
+			}
+			double dx = om.x - m.x;
+			double dy = om.y - m.y;
+			double dz = om.z - m.z;
+			float dyaw = Math.abs(Mth.wrapDegrees(om.yaw - m.yaw));
+			if (dx * dx + dy * dy + dz * dz <= 8 * 8 && dyaw <= 35 && Math.abs(om.pitch - m.pitch) <= 30) {
+				out.add(o);
+			}
+		}
+		out.sort(java.util.Comparator.comparingLong(o -> o.meta.time));
+		return out;
+	}
+
+	public void openCompare() {
+		if (shots.isEmpty()) {
+			return;
+		}
+		List<Library.Shot> similar = similarShots();
+		if (similar.size() < 2) {
+			shareStatus = Component.translatable("smartshots.viewer.compare.none");
+			shareOk = false;
+			shareAt = System.currentTimeMillis();
+			return;
+		}
+		minecraft.gui.setScreen(new CompareScreen(this, similar, shot()));
 	}
 
 	public void openEditor() {
@@ -1076,6 +1117,10 @@ public class ViewerScreen extends Screen {
 		}
 		if (key == InputConstants.KEY_E) {
 			openEditor();
+			return true;
+		}
+		if (key == InputConstants.KEY_T) {
+			openCompare();
 			return true;
 		}
 		if (key == InputConstants.KEY_M) {

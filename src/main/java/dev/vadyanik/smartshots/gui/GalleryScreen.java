@@ -110,6 +110,10 @@ public class GalleryScreen extends Screen {
 	private Library.@Nullable Shot hoveredShot;
 	private long copyAt;
 	private boolean copyOk;
+	private boolean exporting;
+	private boolean exportOk;
+	private int exportCount;
+	private long exportAt;
 	private int searchX;
 	private int searchW;
 	private Query query = Query.parse("");
@@ -203,7 +207,7 @@ public class GalleryScreen extends Screen {
 		gridH = this.height - gridY - FOOTER_H;
 
 		searchX = sidebarW + PAD;
-		searchW = this.width - searchX - PAD - 4 * 22 - 4;
+		searchW = this.width - searchX - PAD - 5 * 22 - 4;
 		String old = search != null ? search.getValue() : savedQuery;
 		search = FlatEditBox.create(this.font, searchX, 6, searchW, 20, true, Component.translatable("smartshots.search.narration"));
 		search.setMaxLength(256);
@@ -212,9 +216,11 @@ public class GalleryScreen extends Screen {
 		search.setResponder(this::onSearchChanged);
 		addRenderableWidget(search);
 
-		int bx = this.width - PAD - 4 * 22 + 2;
+		int bx = this.width - PAD - 5 * 22 + 2;
 		FlatButton players = FlatButton.icon(bx, 6, Ui.PERSON, playersTooltip(), b -> minecraft.gui.setScreen(new PlayersScreen(this)));
 		addRenderableWidget(players);
+		bx += 22;
+		addRenderableWidget(FlatButton.icon(bx, 6, Ui.EXPORT, Component.translatable("smartshots.button.export"), b -> exportVisible()));
 		bx += 22;
 		addRenderableWidget(FlatButton.icon(bx, 6, Ui.SETTINGS, Component.translatable("smartshots.button.settings"),
 			b -> minecraft.gui.setScreen(new SettingsScreen(this))));
@@ -233,6 +239,33 @@ public class GalleryScreen extends Screen {
 		dev.vadyanik.smartshots.storage.SeenPlayers.refresh();
 		int n = dev.vadyanik.smartshots.storage.SeenPlayers.count();
 		return n > 0 ? Component.translatable("smartshots.button.players.count", n) : Component.translatable("smartshots.button.players");
+	}
+
+	private void exportVisible() {
+		if (visible.isEmpty() || exporting) {
+			return;
+		}
+		exporting = true;
+		List<Library.Shot> shots = new ArrayList<>(visible);
+		String query = search.getValue();
+		Path root = ScreenshotStore.root();
+		CompletableFuture.supplyAsync(() -> {
+			try {
+				return dev.vadyanik.smartshots.storage.ShotExporter.export(root, shots, query);
+			} catch (java.io.IOException e) {
+				throw new java.io.UncheckedIOException(e);
+			}
+		}, ScreenshotStore.IO).whenComplete((dir, err) -> minecraft.execute(() -> {
+			exporting = false;
+			exportOk = err == null;
+			exportCount = shots.size();
+			exportAt = System.currentTimeMillis();
+			if (err != null) {
+				dev.vadyanik.smartshots.SmartShots.LOGGER.error("Couldn't export the shots", err);
+			} else {
+				Blaze3D.openPath(dir);
+			}
+		}));
 	}
 
 	private void openFolder() {
@@ -1011,6 +1044,12 @@ public class GalleryScreen extends Screen {
 		if (System.currentTimeMillis() - copyAt < 2500) {
 			String msg = Component.translatable(copyOk ? "smartshots.copy.ok" : "smartshots.copy.fail").getString();
 			g.text(font, msg, gridX + font.width(left) + 12, y, copyOk ? Theme.GREEN : Theme.DANGER, false);
+		}
+		if (exporting || System.currentTimeMillis() - exportAt < 3500) {
+			String msg = exporting ? Component.translatable("smartshots.export.busy").getString()
+				: Component.translatable(exportOk ? "smartshots.export.ok" : "smartshots.export.fail", exportCount).getString();
+			int mx = gridX + font.width(left) + 12 + (System.currentTimeMillis() - copyAt < 2500 ? 100 : 0);
+			g.text(font, msg, mx, y, exporting ? Theme.TEXT_DIM : exportOk ? Theme.GREEN : Theme.DANGER, false);
 		}
 		int secs = CaptureScheduler.secondsUntilAuto();
 		String right = secs < 0

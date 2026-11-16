@@ -10,6 +10,7 @@ import net.minecraft.resources.Identifier;
 public final class Ui {
 	public static final Identifier SETTINGS = icon("settings");
 	public static final Identifier FOLDER = icon("folder");
+	public static final Identifier EXPORT = icon("export");
 	public static final Identifier CLOSE = icon("close");
 	public static final Identifier INFO = icon("info");
 	public static final Identifier TRASH = icon("trash");
@@ -72,7 +73,7 @@ public final class Ui {
 	public static int[] size(Identifier icon) {
 		String p = icon.getPath();
 		return switch (p.substring(p.lastIndexOf('/') + 1)) {
-			case "settings", "info", "trash", "open", "star", "star_empty" -> new int[]{11, 11};
+			case "settings", "info", "trash", "open", "star", "star_empty", "export" -> new int[]{11, 11};
 			case "folder" -> new int[]{11, 9};
 			case "note" -> new int[]{11, 10};
 			case "arrow_left", "arrow_right" -> new int[]{6, 11};

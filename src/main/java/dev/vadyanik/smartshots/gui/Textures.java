@@ -42,6 +42,9 @@ public final class Textures {
 	});
 
 	public static final class Tex {
+		public Tex() {
+		}
+
 		volatile DynamicTexture texture;
 		volatile boolean failed;
 		volatile boolean released;
@@ -60,6 +63,10 @@ public final class Textures {
 
 		public boolean failed() {
 			return failed;
+		}
+
+		void failedLoad() {
+			failed = true;
 		}
 
 		/** 0..1 fade-in after load. */

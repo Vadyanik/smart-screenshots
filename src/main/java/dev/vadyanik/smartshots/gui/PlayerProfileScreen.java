@@ -949,17 +949,27 @@ public class PlayerProfileScreen extends Screen {
 			String where = ShotInfo.where(s.shot) + (m.dimension != null ? " · " + WorldContext.dimensionName(m.dimension) : "")
 				+ (m.biome != null ? " · " + Names.biome(m.biome) : "");
 			List<String> held = m.playerItems(s.nickThere);
+			List<String> gear = m.playerGear(s.nickThere);
 			int hx = tx;
-			if (held != null) {
-				for (String id : held) {
-					if (!id.isEmpty()) {
-						ChipIcons.draw(g, ShotMask.ITEM + id, m, hx, ry + 14, 10);
-						hx += 12;
-					}
+			// Gear: hands, then helmet to boots; a purple dot = enchanted, a cyan dot = trim.
+			for (int slot = 0; slot < dev.vadyanik.smartshots.storage.Gear.SLOTS; slot++) {
+				dev.vadyanik.smartshots.storage.Gear.Piece p = gear != null ? dev.vadyanik.smartshots.storage.Gear.parse(gear.get(slot))
+					: slot < 2 && held != null && !held.get(slot).isEmpty()
+					? new dev.vadyanik.smartshots.storage.Gear.Piece(held.get(slot), false, "", "") : null;
+				if (p == null) {
+					continue;
 				}
-				if (hx > tx) {
-					hx += 2;
+				ChipIcons.draw(g, ShotMask.ITEM + p.id(), m, hx, ry + 14, 10);
+				if (p.enchanted()) {
+					g.fill(hx + 8, ry + 14, hx + 10, ry + 16, Theme.PURPLE);
 				}
+				if (p.trimmed()) {
+					g.fill(hx + 8, ry + 22, hx + 10, ry + 24, Theme.CYAN);
+				}
+				hx += 12;
+			}
+			if (hx > tx) {
+				hx += 2;
 			}
 			g.text(font, Ui.ellipsize(font, where, textW - (hx - tx)), hx, ry + 15, Theme.TEXT_DIM, false);
 			if (m.dimension != null) {
