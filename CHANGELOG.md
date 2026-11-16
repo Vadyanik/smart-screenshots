@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.1+mc26.3
+- /find: the answer ("в сети на сервере ..." / "не в сети") is picked out from join notices and chat that
+  mention the nick; offline is shown grey, online green.
+
 ## 1.16.0+mc26.3
 - PepeLand: opening a player's profile runs `/find <nick>` (only while you are on pepeland.net and
   the player was seen there) and shows the server's answer (their world, or offline) in the profile.

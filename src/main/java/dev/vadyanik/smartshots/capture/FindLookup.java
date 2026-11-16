@@ -106,13 +106,29 @@ public final class FindLookup {
 		}
 	}
 
+	/** A /find answer ("в сети ..." / "не в сети"). */
+	public static boolean isAnswer(String line) {
+		return line.toLowerCase(Locale.ROOT).contains("в сети");
+	}
+
+	/** True when the answer says the player is not online. */
+	public static boolean isOffline(String line) {
+		return line.toLowerCase(Locale.ROOT).contains("не в сети");
+	}
+
 	public static void tick() {
 		Result r = pending;
 		if (r == null || System.currentTimeMillis() - r.sentAt <= WINDOW_MS) {
 			return;
 		}
 		pending = null;
-		if (r.lines.isEmpty()) {
+		// PepeLand answers "<nick> в сети на сервере <name>" or "<nick> не в сети.": ignore join/leave
+		// notices and chat that merely mention the nick when the real answer came.
+		List<String> answers = r.lines.stream().filter(FindLookup::isAnswer).toList();
+		if (!answers.isEmpty()) {
+			r.lines.clear();
+			r.lines.addAll(answers);
+		} else if (r.lines.isEmpty()) {
 			r.lines.addAll(r.other);
 		}
 		r.status = r.lines.isEmpty() ? Status.NO_REPLY : Status.REPLIED;

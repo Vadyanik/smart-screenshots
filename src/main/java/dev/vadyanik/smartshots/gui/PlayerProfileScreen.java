@@ -606,7 +606,7 @@ public class PlayerProfileScreen extends Screen {
 				case NO_REPLY -> y = wrap(g, Component.translatable("smartshots.profile.find.none").getString(), x, y, w, Theme.TEXT_FAINT);
 				case REPLIED -> {
 					for (String line : fr.lines) {
-						y = wrap(g, line, x, y, w, Theme.LIME);
+						y = wrap(g, line, x, y, w, dev.vadyanik.smartshots.capture.FindLookup.isOffline(line) ? Theme.TEXT_DIM : Theme.LIME);
 					}
 				}
 			}
