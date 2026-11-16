@@ -56,7 +56,9 @@ public class PlayerProfileScreen extends Screen {
 	private static final int ROW_H = 44;
 
 	private final GalleryScreen gallery;
-	private final Screen parent;
+	private final @Nullable Screen parent;
+	/** Built before the library was loaded: rebuild once it is. */
+	private boolean waitingForLibrary;
 	private String nick;
 
 	private Data data;
@@ -149,7 +151,7 @@ public class PlayerProfileScreen extends Screen {
 		}
 	}
 
-	public PlayerProfileScreen(GalleryScreen gallery, Screen parent, String nick) {
+	public PlayerProfileScreen(GalleryScreen gallery, @Nullable Screen parent, String nick) {
 		super(Component.translatable("smartshots.profile.title"));
 		this.gallery = gallery;
 		this.parent = parent;
@@ -375,6 +377,7 @@ public class PlayerProfileScreen extends Screen {
 	protected void init() {
 		PlayerNames.clearCache();
 		data = collect(nick);
+		waitingForLibrary = GalleryScreen.library == null;
 		leftW = Mth.clamp(width * 3 / 10, 170, 250);
 		addRenderableWidget(new FlatButton(8, 6, 20, 20, Component.translatable("gui.back"), Ui.ARROW_LEFT,
 			FlatButton.Style.GHOST, false, b -> onClose()));
@@ -422,7 +425,17 @@ public class PlayerProfileScreen extends Screen {
 	}
 
 	@Override
+	public void tick() {
+		if (waitingForLibrary && GalleryScreen.library != null) {
+			rebuildWidgets();
+		}
+	}
+
+	@Override
 	public void onClose() {
+		if (parent == null) {
+			gallery.removed(); // the hidden gallery stops listening for new shots
+		}
 		minecraft.gui.setScreen(parent);
 	}
 

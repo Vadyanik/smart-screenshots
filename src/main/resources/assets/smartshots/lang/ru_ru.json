@@ -405,5 +405,7 @@
   "smartshots.info.main_hand": "В правой руке: %s",
   "smartshots.info.off_hand": "В левой руке: %s",
   "smartshots.profile.main_hand": "В основной руке",
-  "smartshots.profile.off_hand": "Во второй руке"
+  "smartshots.profile.off_hand": "Во второй руке",
+  "smartshots.settings.middle_click_profile": "Колёсико открывает профиль игрока",
+  "smartshots.settings.middle_click_profile.tooltip": "В игре: наведитесь на другого игрока (до 96 блоков) и нажмите среднюю кнопку мыши — откроется его профиль. В просмотрщике: средний клик по игроку на скрине"
 }

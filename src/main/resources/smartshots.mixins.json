@@ -12,6 +12,7 @@
 		"LevelRendererMixin",
 		"MinecraftMixin",
 		"PauseScreenMixin",
+		"PickProfileMixin",
 		"TitleScreenMixin"
 	],
 	"injectors": {

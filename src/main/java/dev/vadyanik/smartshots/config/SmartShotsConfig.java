@@ -61,6 +61,8 @@ public final class SmartShotsConfig {
 	public Notify manualNotify = Notify.TOAST;
 
 	public boolean pauseMenuButton = true;
+	/** Middle click on a player in the world opens their profile instead of picking. */
+	public boolean middleClickProfile = true;
 
 	/** Max height of F2 and advancement shots; 0 = full frame size. One of {@link ImageOps#HEIGHTS}. */
 	public int manualMaxHeight = 0;

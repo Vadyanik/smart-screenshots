@@ -124,6 +124,7 @@ public class SettingsScreen extends Screen {
 		y = add(toggle("separate_dimensions", () -> c.separateDimensions, v -> c.separateDimensions = v), y);
 		y = add(toggle("scene_analysis", () -> c.sceneAnalysis, v -> c.sceneAnalysis = v), y);
 		y = add(toggle("pause_button", () -> c.pauseMenuButton, v -> c.pauseMenuButton = v), y);
+		y = add(toggle("middle_click_profile", () -> c.middleClickProfile, v -> c.middleClickProfile = v), y);
 
 		y = section(y, "smartshots.settings.section.storage");
 		y = add(heightSlider("manual_height", c.manualMaxHeight, v -> c.manualMaxHeight = v), y);

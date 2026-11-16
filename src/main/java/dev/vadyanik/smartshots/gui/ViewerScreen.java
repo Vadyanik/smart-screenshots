@@ -974,6 +974,13 @@ public class ViewerScreen extends Screen {
 		if (click) {
 			// A click without drag picks the thing under the cursor.
 			String key = keyAt(event.x(), event.y());
+			if (key != null && pressButton == InputConstants.MOUSE_BUTTON_MIDDLE && ShotMask.kind(key).equals(ShotMask.PLAYER)) {
+				// Middle click on a player on the image: their profile.
+				Button.playButtonClickSound(minecraft.getSoundManager());
+				Highlights.releaseAll();
+				minecraft.gui.setScreen(new PlayerProfileScreen(gallery, this, ShotMask.value(key)));
+				return true;
+			}
 			if (key != null) {
 				if (pressButton == InputConstants.MOUSE_BUTTON_RIGHT
 					|| pressButton == InputConstants.MOUSE_BUTTON_LEFT && event.hasShiftDown()) {

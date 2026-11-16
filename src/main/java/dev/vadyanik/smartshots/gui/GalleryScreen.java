@@ -151,6 +151,16 @@ public class GalleryScreen extends Screen {
 		}
 	}
 
+	/**
+	 * Opens a player's profile straight from the game (no gallery on screen). A gallery is set up
+	 * behind it (it loads the library) so "back" from the viewer and "shots in gallery" work.
+	 */
+	public static void openProfile(Minecraft mc, String nick) {
+		GalleryScreen g = new GalleryScreen(null);
+		g.init(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+		mc.gui.setScreen(new PlayerProfileScreen(g, null, nick));
+	}
+
 	static void markDirty() {
 		dirty = true;
 	}

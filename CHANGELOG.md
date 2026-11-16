@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.0+mc26.3
+- Middle click on another player in the world (aim at them, up to 96 blocks, not through walls) opens
+  their profile instead of picking. Can be turned off in Settings.
+- Viewer: middle click on a player on the image opens their profile.
+
 ## 1.12.0+mc26.3
 - Player profile: click a player on the Players screen (or type a nickname and press Enter; RMB on a
   player chip in the viewer). Left: name, when and where they were last seen (server, world, dimension,
