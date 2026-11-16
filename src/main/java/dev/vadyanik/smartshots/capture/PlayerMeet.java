@@ -167,7 +167,15 @@ public final class PlayerMeet {
 			}
 			meta.playerIds.putIfAbsent(nick, e.getKey().toString());
 			Minecraft mc = Minecraft.getInstance();
-			StyledNames.record(meta, mc, nick, e.getKey(), mc.level != null ? mc.level.getPlayerByUUID(e.getKey()) : null);
+			Player pl = mc.level != null ? mc.level.getPlayerByUUID(e.getKey()) : null;
+			if (pl != null && meta.playerPos(nick) == null) {
+				meta.putPlayerPos(nick, pl.getX(), pl.getY(), pl.getZ());
+			}
+			if (pl != null && meta.playerItems(nick) == null) {
+				String[] held = EntitySnapshot.held(pl, meta.names);
+				meta.putPlayerItems(nick, held[0], held[1]);
+			}
+			StyledNames.record(meta, mc, nick, e.getKey(), pl);
 		}
 	}
 

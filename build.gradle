@@ -62,6 +62,10 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 		environment "SDL_VIDEO_DRIVER", System.getenv("TOUR_SDL_DRIVER")
 	}
 	// UI language of the tour (TOUR_LANG=en_us), Russian by default.
+	// Only the player profile of this nick (TOUR_PROFILE=nick), on the shots already in the run folder.
+	if (System.getenv("TOUR_PROFILE") != null) {
+		jvmArgs "-Dsmartshots.tourProfile=" + System.getenv("TOUR_PROFILE")
+	}
 	if (System.getenv("TOUR_LANG") != null) {
 		jvmArgs "-Dsmartshots.tourLang=" + System.getenv("TOUR_LANG")
 	}

@@ -41,6 +41,16 @@ public class ShotMeta {
 	 */
 	public Map<String, String> playerNames = new LinkedHashMap<>();
 	/**
+	 * Player nickname -> where that player stood at capture time, {@code [x, y, z]} (feet, one
+	 * decimal). Null or missing entries on old shots: only the camera position ({@link #x}...) is known.
+	 */
+	public Map<String, double[]> playerPos = new LinkedHashMap<>();
+	/**
+	 * Player nickname -> item ids in their hands, {@code [main hand, off hand]} ("" = empty hand).
+	 * Item names go to {@link #names} under {@code "item|<id>"}. Null or missing on old shots.
+	 */
+	public Map<String, List<String>> playerItems = new LinkedHashMap<>();
+	/**
 	 * Mobs renamed with a name tag, {@code "<entity type id>|<name>"} (see {@link ShotMask#NAMED}).
 	 * May be null on old shots.
 	 */
@@ -84,6 +94,60 @@ public class ShotMeta {
 
 	/** Already shrunk / recompressed by the archiver ({@code ShotArchiver}); never processed twice. */
 	public boolean archived;
+
+	public void putPlayerPos(String nick, double px, double py, double pz) {
+		if (playerPos == null) {
+			playerPos = new LinkedHashMap<>();
+		}
+		playerPos.put(nick, new double[]{Math.round(px * 10) / 10.0, Math.round(py * 10) / 10.0, Math.round(pz * 10) / 10.0});
+	}
+
+	/** Records what the player holds; nothing when both hands are empty. */
+	public void putPlayerItems(String nick, String mainHand, String offHand) {
+		String main = mainHand == null ? "" : mainHand;
+		String off = offHand == null ? "" : offHand;
+		if (main.isEmpty() && off.isEmpty()) {
+			return;
+		}
+		if (playerItems == null) {
+			playerItems = new LinkedHashMap<>();
+		}
+		playerItems.put(nick, List.of(main, off));
+	}
+
+	/** {@code [main hand, off hand]} of the player (nickname case-insensitive), or null when unknown. */
+	public List<String> playerItems(String nick) {
+		if (playerItems == null || nick == null) {
+			return null;
+		}
+		List<String> v = playerItems.get(nick);
+		if (v == null) {
+			for (Map.Entry<String, List<String>> e : playerItems.entrySet()) {
+				if (e.getKey().equalsIgnoreCase(nick)) {
+					v = e.getValue();
+					break;
+				}
+			}
+		}
+		return v != null && v.size() >= 2 ? v : null;
+	}
+
+	/** Where the player stood (nickname case-insensitive), or null when not recorded. */
+	public double[] playerPos(String nick) {
+		if (playerPos == null || nick == null) {
+			return null;
+		}
+		double[] p = playerPos.get(nick);
+		if (p != null) {
+			return p.length >= 3 ? p : null;
+		}
+		for (Map.Entry<String, double[]> e : playerPos.entrySet()) {
+			if (e.getKey().equalsIgnoreCase(nick) && e.getValue() != null && e.getValue().length >= 3) {
+				return e.getValue();
+			}
+		}
+		return null;
+	}
 
 	public Trigger trigger() {
 		return Trigger.byId(trigger);

@@ -53,6 +53,10 @@ final class EntitySnapshot {
 	final Map<String, String> playerIds = new HashMap<>();
 	/** Nickname -> styled name JSON ({@link dev.vadyanik.smartshots.storage.StyledNames}). */
 	final Map<String, String> playerNames = new HashMap<>();
+	/** Nickname -> feet position {x, y, z}. */
+	final Map<String, double[]> playerPos = new HashMap<>();
+	/** Nickname -> {main hand, off hand} item ids ("" = empty). */
+	final Map<String, String[]> playerItems = new HashMap<>();
 
 	static EntitySnapshot take(Minecraft mc, FrameView view) {
 		EntitySnapshot snap = new EntitySnapshot();
@@ -97,6 +101,8 @@ final class EntitySnapshot {
 		if (e instanceof Player p) {
 			String nick = p.getPlainTextName();
 			snap.playerIds.put(nick, p.getUUID().toString());
+			snap.playerPos.put(nick, new double[]{p.getX(), p.getY(), p.getZ()});
+			snap.playerItems.put(nick, held(p, snap.names));
 			if (!snap.playerNames.containsKey(nick)) {
 				String json = StyledNames.capture(mc, nick, p.getUUID(), p);
 				if (json != null) {
@@ -118,6 +124,13 @@ final class EntitySnapshot {
 		return named != null
 			? new String[]{named, ShotMask.ENTITY + typeId}
 			: new String[]{ShotMask.ENTITY + typeId};
+	}
+
+	/** {main hand, off hand} item ids of a player ("" for an empty hand); names go to {@code names}. */
+	static String[] held(Player p, Map<String, String> names) {
+		String main = itemId(p.getMainHandItem(), names);
+		String off = itemId(p.getOffhandItem(), names);
+		return new String[]{main == null ? "" : main, off == null ? "" : off};
 	}
 
 	/** Item id of a non-empty stack; records its name under "item|&lt;id&gt;". */

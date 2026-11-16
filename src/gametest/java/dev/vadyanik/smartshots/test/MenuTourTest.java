@@ -47,6 +47,11 @@ public class MenuTourTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> mc.reloadResourcePacks());
 		ctx.waitTicks(40);
 		ctx.waitForScreen(TitleScreen.class);
+		String profile = System.getProperty("smartshots.tourProfile");
+		if (profile != null) {
+			profileTour(ctx, profile);
+			return;
+		}
 		shot(ctx, "01_title_screen");
 
 		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
@@ -216,6 +221,33 @@ public class MenuTourTest implements FabricClientGameTest {
 
 			ctx.setScreen(() -> null);
 		}
+	}
+
+	/** Just the profile of one player, on whatever shots the run folder has. */
+	private static void profileTour(ClientGameTestContext ctx, String nick) {
+		ctx.setScreen(() -> new GalleryScreen(null));
+		ctx.waitFor(mc -> mc.gui.screen() instanceof GalleryScreen g && g.isLoaded(), 2000);
+		ctx.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof GalleryScreen g) {
+				mc.gui.setScreen(new dev.vadyanik.smartshots.gui.PlayersScreen(g));
+			}
+		});
+		ctx.waitTicks(10);
+		ctx.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof dev.vadyanik.smartshots.gui.PlayersScreen p) {
+				p.openProfile(nick);
+			}
+		});
+		ctx.getInput().setCursorPos(1270, 790);
+		ctx.waitTicks(100);
+		shot(ctx, "20_profile");
+		ctx.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof dev.vadyanik.smartshots.gui.PlayerProfileScreen p) {
+				p.scrollTo(380);
+			}
+		});
+		ctx.waitTicks(60);
+		shot(ctx, "21_profile_scrolled");
 	}
 
 	private static List<EditOp> demoEdits() {

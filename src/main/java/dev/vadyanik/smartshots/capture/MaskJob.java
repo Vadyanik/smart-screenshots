@@ -936,6 +936,19 @@ final class MaskJob {
 					if (uuid != null) {
 						m.playerIds.putIfAbsent(value, uuid);
 					}
+					double[] pos = entities.playerPos.get(value);
+					if (pos != null && m.playerPos(value) == null) {
+						m.putPlayerPos(value, pos[0], pos[1], pos[2]);
+					}
+					String[] held = entities.playerItems.get(value);
+					if (held != null && m.playerItems(value) == null) {
+						m.putPlayerItems(value, held[0], held[1]);
+						for (String id : held) {
+							if (!id.isEmpty()) {
+								name(m, "item|" + id, entities.names.get("item|" + id));
+							}
+						}
+					}
 					String styled = entities.playerNames.get(value);
 					if (styled != null) {
 						if (m.playerNames == null) {

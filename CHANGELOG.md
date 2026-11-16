@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12.0+mc26.3
+- Player profile: click a player on the Players screen (or type a nickname and press Enter; RMB on a
+  player chip in the viewer). Left: name, when and where they were last seen (server, world, dimension,
+  biome, coordinates, the shot itself) and their skin in 3D (drag to turn). Right: a dashboard with
+  totals, time of day and weekday charts, servers and worlds, dimensions, biomes, shot types, items in
+  their hands, who they are often seen with, places with coordinates, chat mentions and every sighting.
+- New shots store each visible player's own coordinates and the items in their main and off hand; the
+  viewer lists them under the players (click opens the profile). Older shots fall back to the camera
+  position (marked with ≈).
+- Players screen: click opens the profile, Shift+click shows their shots in the gallery.
+
 ## 1.11.1+mc26.3
 - Public release: released into the public domain (Unlicense), README, links to the GitHub repository in the mod info.
 

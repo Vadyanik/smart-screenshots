@@ -17,6 +17,7 @@ import dev.vadyanik.smartshots.storage.Trigger;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import org.jspecify.annotations.Nullable;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -94,6 +95,14 @@ public class ViewerScreen extends Screen {
 		this.gallery = gallery;
 		this.shots = shots;
 		this.index = Mth.clamp(index, 0, Math.max(0, shots.size() - 1));
+	}
+
+	/** Screen to go back to instead of the gallery (e.g. a player profile). */
+	private @Nullable Screen returnTo;
+
+	public ViewerScreen returnTo(Screen screen) {
+		this.returnTo = screen;
+		return this;
 	}
 
 	private Library.Shot shot() {
@@ -298,7 +307,7 @@ public class ViewerScreen extends Screen {
 	public void onClose() {
 		Highlights.releaseAll();
 		gallery.refreshAfterEdit();
-		minecraft.gui.setScreen(gallery);
+		minecraft.gui.setScreen(returnTo != null ? returnTo : gallery);
 	}
 
 	private void search(String query) {
@@ -558,7 +567,55 @@ public class ViewerScreen extends Screen {
 		}
 		if (!players.isEmpty()) {
 			y = section(g, x, y, "smartshots.info.players", players.size());
-			y = chipRow(g, m, x, y, w, players, mouseX, mouseY, "players") + 8;
+			y = chipRow(g, m, x, y, w, players, mouseX, mouseY, "players") + 4;
+			// Where each of them stood; click opens the player's profile.
+			for (String p : m.players) {
+				double[] pos = m.playerPos(p);
+				List<String> held = m.playerItems(p);
+				if (pos == null && held == null) {
+					continue;
+				}
+				boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + 12 && mouseY > TOP_H;
+				String c = pos == null ? "" : String.format(java.util.Locale.ROOT, "%.0f, %.0f, %.0f", pos[0], pos[1], pos[2]);
+				int cw = font.width(c);
+				g.text(font, c, x + w - cw, y + 2, hover ? Theme.ACCENT : Theme.alpha(Theme.CYAN, 0.8f), false);
+				// Items in hand right after the name (main hand, then off hand).
+				int icons = 0;
+				if (held != null) {
+					for (String id : held) {
+						if (!id.isEmpty()) {
+							icons++;
+						}
+					}
+				}
+				String nameText = Ui.ellipsize(font, p, w - cw - 8 - icons * 11);
+				g.text(font, nameText, x, y + 2, hover ? Theme.TEXT : Theme.TEXT_DIM, false);
+				int ix = x + font.width(nameText) + 3;
+				List<Component> tip = new ArrayList<>();
+				tip.add(Component.literal(p).withStyle(net.minecraft.ChatFormatting.WHITE));
+				if (held != null) {
+					for (int h = 0; h < 2; h++) {
+						String id = held.get(h);
+						if (id.isEmpty()) {
+							continue;
+						}
+						ChipIcons.draw(g, ShotMask.ITEM + id, m, ix, y + 1, 10);
+						ix += 11;
+						tip.add(Component.translatable(h == 0 ? "smartshots.info.main_hand" : "smartshots.info.off_hand",
+							Names.item(id, m.names)).withColor(Theme.TEXT_DIM));
+					}
+				}
+				if (pos != null) {
+					tip.add(Component.literal(c).withColor(Theme.CYAN));
+				}
+				tip.add(Component.translatable("smartshots.profile.open_profile").withColor(Theme.TEXT_FAINT));
+				if (hover) {
+					g.setComponentTooltipForNextFrame(font, tip, mouseX, mouseY);
+				}
+				tagChips.add(new TagChip(x, y, w, 12, "\u0000profile:" + p, null));
+				y += 12;
+			}
+			y += 4;
 		}
 		if (!entities.isEmpty()) {
 			y = section(g, x, y, "smartshots.info.entities", entities.size());
@@ -839,6 +896,18 @@ public class ViewerScreen extends Screen {
 						if (!expanded.remove(section)) {
 							expanded.add(section);
 						}
+						return true;
+					}
+					String profileNick = c.query.startsWith("\u0000profile:") ? c.query.substring(9)
+						: c.key != null && ShotMask.kind(c.key).equals(ShotMask.PLAYER) && button == InputConstants.MOUSE_BUTTON_RIGHT
+						? ShotMask.value(c.key) : null;
+					if (profileNick != null) {
+						if (button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT) {
+							return false;
+						}
+						Button.playButtonClickSound(minecraft.getSoundManager());
+						Highlights.releaseAll();
+						minecraft.gui.setScreen(new PlayerProfileScreen(gallery, this, profileNick));
 						return true;
 					}
 					if (c.query.equals("\u0000copy")) {

@@ -335,13 +335,43 @@ public class PlayersScreen extends Screen {
 			return false;
 		}
 		Player p = shown.get(i);
-		if (p.count == 0) {
-			return false;
-		}
 		Button.playButtonClickSound(minecraft.getSoundManager());
-		minecraft.gui.setScreen(gallery);
-		gallery.searchFor(Highlights.query(ShotMask.PLAYER + p.name) + " ");
+		if (event.hasShiftDown() && p.count > 0) {
+			minecraft.gui.setScreen(gallery);
+			gallery.searchFor(Highlights.query(ShotMask.PLAYER + p.name) + " ");
+			return true;
+		}
+		minecraft.gui.setScreen(new PlayerProfileScreen(gallery, this, p.name));
 		return true;
+	}
+
+	/** Enter in the search box: the profile of the best match, or of the typed nick as is. */
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		if (search != null && search.isFocused()
+			&& (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+			String q = search.getValue().strip();
+			if (!q.isEmpty()) {
+				String nick = q;
+				for (Player p : shown) {
+					if (p.key.equals(q.toLowerCase(Locale.ROOT))) {
+						nick = p.name;
+						break;
+					}
+				}
+				if (nick.equals(q) && shown.size() == 1) {
+					nick = shown.getFirst().name;
+				}
+				minecraft.gui.setScreen(new PlayerProfileScreen(gallery, this, nick));
+				return true;
+			}
+		}
+		return super.keyPressed(event);
+	}
+
+	/** For tests. */
+	public void openProfile(String nick) {
+		minecraft.gui.setScreen(new PlayerProfileScreen(gallery, this, nick));
 	}
 
 	@Override
