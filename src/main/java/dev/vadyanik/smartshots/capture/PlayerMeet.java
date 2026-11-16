@@ -3,6 +3,7 @@ package dev.vadyanik.smartshots.capture;
 import dev.vadyanik.smartshots.config.SmartShotsConfig;
 import dev.vadyanik.smartshots.gui.ShotToast;
 import dev.vadyanik.smartshots.storage.FanList;
+import dev.vadyanik.smartshots.storage.PlayerShotCounts;
 import dev.vadyanik.smartshots.storage.SeenPlayers;
 import dev.vadyanik.smartshots.storage.ShotMeta;
 import dev.vadyanik.smartshots.storage.StyledNames;
@@ -61,13 +62,16 @@ public final class PlayerMeet {
 	/** Main thread, every client tick while in a world (from {@link CaptureScheduler#tick}). */
 	static void tick(Minecraft mc, boolean schedulerBusy) {
 		SmartShotsConfig cfg = SmartShotsConfig.get();
-		if (!(cfg.meetEnabled || FanList.active()) || mc.level == null || mc.player == null) {
+		if (!(cfg.meetEnabled || cfg.balanceEnabled || FanList.active()) || mc.level == null || mc.player == null) {
 			reset();
 			return;
 		}
 		if (dev.vadyanik.smartshots.storage.MeetBlacklist.isBlocked(mc)) {
 			reset();
 			return;
+		}
+		if (cfg.balanceEnabled) {
+			dev.vadyanik.smartshots.storage.PlayerShotCounts.ensureScanned(mc);
 		}
 		if (ticks++ % REFRESH_EVERY == 0 || !SeenPlayers.ready()) {
 			SeenPlayers.refresh(); // picks up players met in other instances; no-op when the file is unchanged
@@ -138,6 +142,9 @@ public final class PlayerMeet {
 			CaptureService.captureFan(mc, met);
 		}
 		FanList.mark(met);
+		if (fresh.isEmpty()) {
+			dev.vadyanik.smartshots.storage.PlayerShotCounts.mark(met.values());
+		}
 		cooldownUntil = now + SmartShotsConfig.get().meetCooldownSeconds * 1000L;
 	}
 
@@ -225,8 +232,8 @@ public final class PlayerMeet {
 			}
 			String name = p.getPlainTextName();
 			boolean known = SeenPlayers.isKnown(p.getUUID(), name);
-			if (known ? !FanList.due(name) : !SmartShotsConfig.get().meetEnabled) {
-				continue; // met before and not a fan whose pause is over (or new players are off)
+			if (known ? !(FanList.due(name) || PlayerShotCounts.due(name)) : !SmartShotsConfig.get().meetEnabled) {
+				continue; // met before and neither a fan nor under the median with the pause over (or new players are off)
 			}
 			if (view == null) {
 				view = new SceneAnalyzer.View(camera, mc);

@@ -435,5 +435,15 @@
   "smartshots.profile.main_hand": "In main hand",
   "smartshots.profile.off_hand": "In off hand",
   "smartshots.settings.middle_click_profile": "Middle click opens a player's profile",
-  "smartshots.settings.middle_click_profile.tooltip": "In game: aim at another player (up to 96 blocks) and press the middle mouse button to open their profile. In the viewer: middle click a player on the image"
+  "smartshots.settings.middle_click_profile.tooltip": "In game: aim at another player (up to 96 blocks) and press the middle mouse button to open their profile. In the viewer: middle click a player on the image",
+  "smartshots.settings.section.balance": "Balance",
+  "smartshots.settings.balance": "Keep shooting players below the median",
+  "smartshots.settings.balance.tooltip": "Players you have fewer shots of than the median player (counted over all your screenshots, every world and instance) get shot again when well in view, so everyone ends up with photos from different times and places",
+  "smartshots.settings.balance_gap": "Pause per player",
+  "smartshots.settings.balance_gap.tooltip": "Min time between two such shots of the same player",
+  "smartshots.settings.balance_limit": "Max shots per hour",
+  "smartshots.settings.balance_limit.tooltip": "Upper limit for these shots, so a crowd can't fill the disk",
+  "smartshots.settings.per_hour": "%s per hour",
+  "smartshots.players.stat_median": "median shots per player",
+  "smartshots.players.tip_median": "Median: %s (yellow line)"
 }

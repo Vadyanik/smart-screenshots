@@ -37,6 +37,8 @@ public class PlayersScreen extends Screen {
 	private static final int TOP_H = 32;
 	private static final int STATS_H = 40;
 	private static final int ROW_H = 22;
+	/** Yellow tick for the median on the bars. */
+	private static final int MEDIAN = 0xFFFFD84D;
 
 	private final GalleryScreen gallery;
 	private final List<Player> all = new ArrayList<>();
@@ -53,6 +55,7 @@ public class PlayersScreen extends Screen {
 	private int onShots;
 	private int shotsWithPlayers;
 	private int maxCount;
+	private int median;
 
 	/** One row; {@code meta} is the newest shot with them (skin and styled name come from it). */
 	private static final class Player {
@@ -184,6 +187,7 @@ public class PlayersScreen extends Screen {
 		List<Player> ranked = new ArrayList<>(all);
 		ranked.sort(byCount.reversed().thenComparing(p -> p.name.toLowerCase(Locale.ROOT)));
 		maxCount = ranked.isEmpty() ? 0 : ranked.getFirst().count;
+		median = dev.vadyanik.smartshots.storage.PlayerShotCounts.medianOf(ranked.stream().map(p -> p.count).toList());
 		// Rank by count, ties share a place.
 		for (int i = 0; i < ranked.size(); i++) {
 			Player p = ranked.get(i);
@@ -225,10 +229,11 @@ public class PlayersScreen extends Screen {
 
 		// Totals
 		int sy = TOP_H + 8;
-		int cellW = colW / 3;
+		int cellW = colW / 4;
 		stat(g, colX, sy, cellW, metTotal < 0 ? "…" : String.valueOf(metTotal), "smartshots.players.stat_met", Theme.CYAN);
 		stat(g, colX + cellW, sy, cellW, String.valueOf(onShots), "smartshots.players.stat_on_shots", Theme.GREEN);
 		stat(g, colX + cellW * 2, sy, cellW, String.valueOf(shotsWithPlayers), "smartshots.players.stat_shots", Theme.GOLD);
+		stat(g, colX + cellW * 3, sy, cellW, String.valueOf(median), "smartshots.players.stat_median", MEDIAN);
 
 		int top = listTop();
 		g.horizontalLine(colX, colX + colW, top - 3, Theme.BORDER);
@@ -273,6 +278,10 @@ public class PlayersScreen extends Screen {
 				if (bw > 0) {
 					Ui.rect(g, barX, y + 8, Math.max(2, bw), 4, Theme.alpha(Theme.CYAN, 0.8f));
 				}
+				if (median > 0) {
+					int mx = barX + Math.min(barMax - 1, Math.round(barMax * (median / (float) maxCount)));
+					Ui.rect(g, mx, y + 5, 2, 10, MEDIAN);
+				}
 			}
 			g.text(font, num, colX + colW - 8 - numW, y + 6, p.count == 0 ? Theme.TEXT_FAINT : Theme.TEXT, false);
 			if (hover && mouseY > top) {
@@ -300,6 +309,7 @@ public class PlayersScreen extends Screen {
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.literal(p.name).withStyle(net.minecraft.ChatFormatting.WHITE));
 		lines.add(Component.translatable("smartshots.players.tip_count", p.count).withColor(Theme.TEXT_DIM));
+		lines.add(Component.translatable("smartshots.players.tip_median", median).withColor(MEDIAN));
 		if (p.first > 0) {
 			lines.add(Component.translatable("smartshots.players.tip_first", date(p.first)).withColor(Theme.TEXT_DIM));
 		}

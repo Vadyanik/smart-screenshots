@@ -95,6 +95,13 @@ public class SettingsScreen extends Screen {
 		}
 		y = add(new ForgetRow(colX, colW), y);
 
+		y = section(y, "smartshots.settings.section.balance");
+		y = add(toggle("balance", () -> c.balanceEnabled, v -> c.balanceEnabled = v), y);
+		y = add(choiceSlider("balance_gap", BALANCE_GAPS, c.balanceMinGapMinutes,
+			min -> Component.translatable("smartshots.settings.minutes", min).getString(), v -> c.balanceMinGapMinutes = v), y);
+		y = add(choiceSlider("balance_limit", BALANCE_LIMITS, c.balanceMaxPerHour,
+			n -> Component.translatable("smartshots.settings.per_hour", n).getString(), v -> c.balanceMaxPerHour = v), y);
+
 		y = section(y, "smartshots.settings.section.fans");
 		y = add(toggle("fan", () -> c.fanEnabled, v -> c.fanEnabled = v), y);
 		y = add(choiceSlider("fan_cooldown", FAN_COOLDOWNS, c.fanCooldownMinutes,
@@ -146,6 +153,8 @@ public class SettingsScreen extends Screen {
 	}
 
 	private static final int[] ARCHIVE_DAYS = {7, 14, 30, 60, 90, 180, 365};
+	private static final int[] BALANCE_GAPS = {1, 5, 10, 20, 30, 60, 120};
+	private static final int[] BALANCE_LIMITS = {5, 10, 20, 40, 80, 200};
 	private static final int[] FAN_COOLDOWNS = {1, 2, 5, 10, 20, 30, 60, 120};
 	private static final int[] MEET_COOLDOWNS = {0, 10, 15, 30, 60, 120, 300};
 	private static final int[] LITTERBOX_HOURS = {1, 12, 24, 72};

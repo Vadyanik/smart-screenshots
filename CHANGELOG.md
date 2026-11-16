@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.0+mc26.3
+- Balance: known players you have fewer shots of than the median (counted over all screenshots of every
+  instance, at least 2) get shot again when well in view. Own pause per player (default 10 minutes) and a
+  cap of 20 such shots per hour; a crowd still gets one shared shot. Settings section "Balance".
+- Players list: the median shows as a small yellow line on the bars, plus a fourth stat and a tooltip line.
+
 ## 1.17.0+mc26.3
 - Fan list: players you mark with the star on their profile get a shot every time they are well in view,
   not just on the first meeting. Each fan gets at most one shot per pause (Settings, default 10 minutes,

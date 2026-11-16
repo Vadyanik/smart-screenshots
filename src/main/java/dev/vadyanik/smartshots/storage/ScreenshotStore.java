@@ -117,6 +117,7 @@ public final class ScreenshotStore {
 				Map<String, ShotMeta> shots = Json.readShots(dir);
 				shots.put(file.getFileName().toString(), meta);
 				Json.write(dir.resolve(SHOTS_FILE), shots);
+				PlayerShotCounts.added(meta);
 				onSaved.accept(new Saved(file, meta, location, preview));
 			} catch (Exception e) {
 				SmartShots.LOGGER.warn("Couldn't save screenshot", e);
@@ -204,7 +205,9 @@ public final class ScreenshotStore {
 				Files.deleteIfExists(ShotMask.originalPath(file));
 				Path dir = file.getParent();
 				Map<String, ShotMeta> shots = Json.readShots(dir);
-				if (shots.remove(file.getFileName().toString()) != null) {
+				ShotMeta gone = shots.remove(file.getFileName().toString());
+				if (gone != null) {
+					PlayerShotCounts.removed(gone);
 					Json.write(dir.resolve(SHOTS_FILE), shots);
 				}
 			} catch (IOException e) {

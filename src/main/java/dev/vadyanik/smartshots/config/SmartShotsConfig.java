@@ -45,6 +45,13 @@ public final class SmartShotsConfig {
 	/** Min time between two shots of the same fan. */
 	public int fanCooldownMinutes = 10;
 
+	/** Shoot known players again while they are on fewer shots than the median (see storage.PlayerShotCounts). */
+	public boolean balanceEnabled = true;
+	/** Min time between two balance shots of the same player. */
+	public int balanceMinGapMinutes = 10;
+	/** Max balance shots per hour, whatever the crowd. */
+	public int balanceMaxPerHour = 20;
+
 	/** Worlds / servers / sub-worlds where new players are ignored (see storage.MeetBlacklist). */
 	public java.util.List<String> meetBlacklist = new java.util.ArrayList<>();
 	/** Ids of the built-in blocked places (server lobbies) the user turned back on. */
@@ -182,6 +189,8 @@ public final class SmartShotsConfig {
 		meetGatherSeconds = Math.clamp(meetGatherSeconds, 0f, 5f);
 		meetCooldownSeconds = Math.clamp(meetCooldownSeconds, 0, 300);
 		fanCooldownMinutes = Math.clamp(fanCooldownMinutes, 1, 240);
+		balanceMinGapMinutes = Math.clamp(balanceMinGapMinutes, 1, 240);
+		balanceMaxPerHour = Math.clamp(balanceMaxPerHour, 1, 200);
 		if (fans == null) {
 			fans = new java.util.ArrayList<>();
 		}

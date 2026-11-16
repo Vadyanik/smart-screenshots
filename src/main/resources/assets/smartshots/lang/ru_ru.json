@@ -435,5 +435,15 @@
   "smartshots.profile.main_hand": "В основной руке",
   "smartshots.profile.off_hand": "Во второй руке",
   "smartshots.settings.middle_click_profile": "Колёсико открывает профиль игрока",
-  "smartshots.settings.middle_click_profile.tooltip": "В игре: наведитесь на другого игрока (до 96 блоков) и нажмите среднюю кнопку мыши — откроется его профиль. В просмотрщике: средний клик по игроку на скрине"
+  "smartshots.settings.middle_click_profile.tooltip": "В игре: наведитесь на другого игрока (до 96 блоков) и нажмите среднюю кнопку мыши — откроется его профиль. В просмотрщике: средний клик по игроку на скрине",
+  "smartshots.settings.section.balance": "Баланс",
+  "smartshots.settings.balance": "Доснимать игроков ниже медианы",
+  "smartshots.settings.balance.tooltip": "Игроков, фоток которых меньше медианы (по всем скриншотам, всем мирам и инстансам), снимают снова, когда они хорошо в кадре — чтобы у каждого были фото из разного времени и мест",
+  "smartshots.settings.balance_gap": "Пауза на одного игрока",
+  "smartshots.settings.balance_gap.tooltip": "Минимум времени между двумя такими снимками одного игрока",
+  "smartshots.settings.balance_limit": "Макс. снимков в час",
+  "smartshots.settings.balance_limit.tooltip": "Верхний предел таких снимков, чтобы толпа не забила диск",
+  "smartshots.settings.per_hour": "%s в час",
+  "smartshots.players.stat_median": "медиана фото на игрока",
+  "smartshots.players.tip_median": "Медиана: %s (жёлтая линия)"
 }
