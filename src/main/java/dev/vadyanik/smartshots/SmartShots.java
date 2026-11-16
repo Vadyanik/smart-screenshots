@@ -44,10 +44,17 @@ public class SmartShots implements ClientModInitializer {
 			new KeyMapping("key.smartshots.share_last", InputConstants.UNKNOWN.getValue(), CATEGORY));
 
 		ClientTickEvents.END_CLIENT_TICK.register(SmartShots::onTick);
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register(
+			(message, overlay) -> {
+				if (!overlay) {
+					dev.vadyanik.smartshots.capture.FindLookup.onMessage(message);
+				}
+			});
 		ShotArchiver.start();
 	}
 
 	private static void onTick(Minecraft mc) {
+		dev.vadyanik.smartshots.capture.FindLookup.tick();
 		while (openGalleryKey.consumeClick()) {
 			if (mc.gui.screen() == null) {
 				mc.gui.setScreen(new GalleryScreen(null));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.0+mc26.3
+- PepeLand: opening a player's profile runs `/find <nick>` (only while you are on pepeland.net and
+  the player was seen there) and shows the server's answer (their world, or offline) in the profile.
+  Answers go to the game log and to `screenshots/.smartshots-find.log`.
+
 ## 1.15.1+mc26.3
 - Before/after is no longer limited to two shots: every shot from the same place is a slice of the
   image with its own draggable divider; click timeline thumbnails to add or remove shots.

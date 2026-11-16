@@ -62,6 +62,7 @@ public class PlayerProfileScreen extends Screen {
 	private String nick;
 
 	private Data data;
+	private boolean findStarted;
 	private EditBox search;
 	private PlayerSkinWidget skinWidget;
 	private int leftW;
@@ -157,6 +158,18 @@ public class PlayerProfileScreen extends Screen {
 		this.parent = parent;
 		this.nick = nick.strip();
 		loadMet();
+	}
+
+	/** The player was seen on PepeLand (any of their shots is in a pepeland.net folder). */
+	private static boolean seenOnPepeland(Data d) {
+		for (Sighting s : d.sightings) {
+			Library.Node inst = s.shot().instance();
+			if (inst != null && inst.dir != null && inst.dir.getFileName() != null
+				&& dev.vadyanik.smartshots.capture.FindLookup.isPepelandHost(inst.dir.getFileName().toString())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void loadMet() {
@@ -378,6 +391,10 @@ public class PlayerProfileScreen extends Screen {
 		PlayerNames.clearCache();
 		data = collect(nick);
 		waitingForLibrary = GalleryScreen.library == null;
+		if (!findStarted && !data.sightings.isEmpty() && seenOnPepeland(data)) {
+			findStarted = true;
+			dev.vadyanik.smartshots.capture.FindLookup.query(minecraft, data.nick);
+		}
 		leftW = Mth.clamp(width * 3 / 10, 170, 250);
 		addRenderableWidget(new FlatButton(8, 6, 20, 20, Component.translatable("gui.back"), Ui.ARROW_LEFT,
 			FlatButton.Style.GHOST, false, b -> onClose()));
@@ -581,6 +598,20 @@ public class PlayerProfileScreen extends Screen {
 			}
 		}
 		y += 4;
+		dev.vadyanik.smartshots.capture.FindLookup.Result fr = dev.vadyanik.smartshots.capture.FindLookup.result(data.nick);
+		if (fr != null) {
+			y = section(g, x, y, "smartshots.profile.find");
+			switch (fr.status) {
+				case WAITING -> y = wrap(g, Component.translatable("smartshots.profile.find.waiting").getString(), x, y, w, Theme.TEXT_FAINT);
+				case NO_REPLY -> y = wrap(g, Component.translatable("smartshots.profile.find.none").getString(), x, y, w, Theme.TEXT_FAINT);
+				case REPLIED -> {
+					for (String line : fr.lines) {
+						y = wrap(g, line, x, y, w, Theme.LIME);
+					}
+				}
+			}
+			y += 4;
+		}
 		// The last shot itself, small; click opens it.
 		int th = Math.min(w * 9 / 16, Math.max(0, bottom - y - 4));
 		if (th >= 30) {
