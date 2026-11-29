@@ -149,6 +149,7 @@ public class SettingsScreen extends Screen {
 		y = add(toggle("pause_button", () -> c.pauseMenuButton, v -> c.pauseMenuButton = v), y);
 		y = add(toggle("pause_panorama", () -> c.pauseButtonPanorama, v -> c.pauseButtonPanorama = v), y);
 		y = add(new PauseLayoutRow(colX, colW, this), y);
+		y = add(new TitleLayoutRow(colX, colW, this), y);
 		y = add(toggle("middle_click_profile", () -> c.middleClickProfile, v -> c.middleClickProfile = v), y);
 
 		y = section(y, "smartshots.settings.section.storage");
@@ -871,6 +872,35 @@ public class SettingsScreen extends Screen {
 			g.text(font, Ui.ellipsize(font, getMessage().getString(), textW), x + 8, y + 6, Theme.TEXT, false);
 			String line = Component.translatable("smartshots.pause_editor.style."
 				+ (SmartShotsConfig.get().pauseButtonStyle == SmartShotsConfig.PauseStyle.PREVIEW ? "preview" : "icon")).getString();
+			g.text(font, Ui.ellipsize(font, line, textW), x + 8, y + 17, Theme.TEXT_FAINT, false);
+			Ui.rect(g, px, y + 7, pw, 16, Theme.SURFACE_3);
+			g.text(font, pill, px + 8, y + 11, Theme.TEXT, false);
+		}
+	}
+
+	private static final class TitleLayoutRow extends net.minecraft.client.gui.components.Button {
+		TitleLayoutRow(int x, int w, Screen parent) {
+			super(x, 0, w, 30, Component.translatable("smartshots.settings.title_layout"),
+				b -> Minecraft.getInstance().gui.setScreen(new PauseLayoutScreen(parent, true)), DEFAULT_NARRATION);
+			setTooltip(Tooltip.create(Component.translatable("smartshots.settings.title_layout.tooltip")));
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+			var font = Minecraft.getInstance().font;
+			int x = getX();
+			int y = getY();
+			int w = getWidth();
+			if (isHoveredOrFocused()) {
+				Ui.rect(g, x, y, w, getHeight(), Theme.HOVER);
+			}
+			String pill = Component.translatable("smartshots.settings.pause_layout.open").getString();
+			int pw = font.width(pill) + 16;
+			int px = x + w - 8 - pw;
+			int textW = px - x - 16;
+			g.text(font, Ui.ellipsize(font, getMessage().getString(), textW), x + 8, y + 6, Theme.TEXT, false);
+			String line = Component.translatable("smartshots.title_editor.mode."
+				+ (SmartShotsConfig.get().titleButtonFree ? "free" : "row")).getString();
 			g.text(font, Ui.ellipsize(font, line, textW), x + 8, y + 17, Theme.TEXT_FAINT, false);
 			Ui.rect(g, px, y + 7, pw, 16, Theme.SURFACE_3);
 			g.text(font, pill, px + 8, y + 11, Theme.TEXT, false);

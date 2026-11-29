@@ -101,6 +101,10 @@ public final class SmartShotsConfig {
 	public Notify manualNotify = Notify.TOAST;
 
 	public boolean pauseMenuButton = true;
+	/** Main menu button: false = in the icon row next to accessibility, true = at titleButtonX / Y (0..1 like the pause button). */
+	public boolean titleButtonFree = false;
+	public float titleButtonX = 0.5f;
+	public float titleButtonY = 0.9f;
 	/** Middle click on a player in the world opens their profile instead of picking. */
 	public boolean middleClickProfile = true;
 
@@ -255,6 +259,8 @@ public final class SmartShotsConfig {
 		}
 		pauseButtonX = Math.clamp(pauseButtonX, 0f, 1f);
 		pauseButtonY = Math.clamp(pauseButtonY, 0f, 1f);
+		titleButtonX = Math.clamp(titleButtonX, 0f, 1f);
+		titleButtonY = Math.clamp(titleButtonY, 0f, 1f);
 		pauseButtonPreviewW = Math.clamp(pauseButtonPreviewW, 48, 240);
 		pauseButtonIconSize = Math.clamp(pauseButtonIconSize, 14, 48);
 		if (hotkeys == null) {

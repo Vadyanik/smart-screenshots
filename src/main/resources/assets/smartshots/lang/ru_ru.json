@@ -602,5 +602,10 @@
   "smartshots.pause_editor.style.icon": "Кнопка",
   "smartshots.pause_editor.reset": "По умолчанию",
   "smartshots.pause_editor.done": "Готово",
-  "smartshots.pause_editor.size": "Размер"
+  "smartshots.pause_editor.size": "Размер",
+  "smartshots.settings.title_layout": "Кнопка в главном меню: положение",
+  "smartshots.settings.title_layout.tooltip": "Где стоит кнопка галереи на титульном экране, отдельно от меню паузы",
+  "smartshots.title_editor.title": "Кнопка в главном меню",
+  "smartshots.title_editor.mode.row": "Рядом с кнопкой спец. возможностей",
+  "smartshots.title_editor.mode.free": "Своё место"
 }

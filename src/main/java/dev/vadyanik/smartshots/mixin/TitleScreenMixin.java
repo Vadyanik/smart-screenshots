@@ -24,13 +24,24 @@ public abstract class TitleScreenMixin extends Screen {
 	@ModifyArg(method = "init", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/gui/screens/TitleScreen;getHorizontalPosition(III)I"), index = 1)
 	private int smartshots$fourIcons(int numberOfButtons) {
-		return SmartShotsConfig.get().pauseMenuButton ? numberOfButtons + 1 : numberOfButtons;
+		SmartShotsConfig c = SmartShotsConfig.get();
+		return c.pauseMenuButton && !c.titleButtonFree && !dev.vadyanik.smartshots.gui.PauseButtons.suppress ? numberOfButtons + 1 : numberOfButtons;
 	}
 
 	/** Add the gallery button right after the accessibility button. */
 	@Inject(method = "init", at = @At("TAIL"))
 	private void smartshots$addGalleryButton(CallbackInfo ci) {
-		if (!SmartShotsConfig.get().pauseMenuButton) {
+		SmartShotsConfig c = SmartShotsConfig.get();
+		if (!c.pauseMenuButton || dev.vadyanik.smartshots.gui.PauseButtons.suppress) {
+			return;
+		}
+		if (c.titleButtonFree) {
+			Screen me = this;
+			SpriteIconButton free = Icons.button(Icons.CAMERA, Component.translatable("smartshots.button.gallery_short"),
+				b -> this.minecraft.gui.setScreen(new GalleryScreen(me)));
+			int[] pos = dev.vadyanik.smartshots.gui.PauseButtons.titlePos(this.width, this.height, c);
+			free.setPosition(pos[0], pos[1]);
+			this.addRenderableWidget(free);
 			return;
 		}
 		Component accessibility = Component.translatable("options.accessibility");

@@ -25,14 +25,44 @@ public final class PauseLayoutScreen extends Screen {
 	private static final int BAR_H = 22;
 
 	private final Screen parent;
-	private PauseScreen ghost;
+	private final boolean title;
+	private Screen ghost;
 	private boolean dragging;
 	private double offX;
 	private double offY;
 
 	public PauseLayoutScreen(Screen parent) {
-		super(Component.translatable("smartshots.pause_editor.title"));
+		this(parent, false);
+	}
+
+	/** {@code title}: places the main menu button instead (a plain icon button, no size / look / panorama). */
+	public PauseLayoutScreen(Screen parent, boolean title) {
+		super(Component.translatable(title ? "smartshots.title_editor.title" : "smartshots.pause_editor.title"));
 		this.parent = parent;
+		this.title = title;
+	}
+
+	private float posX() {
+		return title ? cfg().titleButtonX : cfg().pauseButtonX;
+	}
+
+	private float posY() {
+		return title ? cfg().titleButtonY : cfg().pauseButtonY;
+	}
+
+	private void setPos(float x, float y) {
+		if (title) {
+			cfg().titleButtonX = x;
+			cfg().titleButtonY = y;
+			cfg().titleButtonFree = true;
+		} else {
+			cfg().pauseButtonX = x;
+			cfg().pauseButtonY = y;
+		}
+	}
+
+	private PauseButtons.Layout layout() {
+		return title ? PauseButtons.titleLayout(width, height, cfg()) : PauseButtons.layout(width, height, cfg());
 	}
 
 	private static SmartShotsConfig cfg() {
@@ -42,11 +72,14 @@ public final class PauseLayoutScreen extends Screen {
 	@Override
 	protected void init() {
 		ghost = null;
-		if (minecraft.level != null) {
+		if (title || minecraft.level != null) {
 			PauseButtons.suppress = true;
 			try {
-				ghost = new PauseScreen(true);
+				ghost = title ? new net.minecraft.client.gui.screens.TitleScreen() : new PauseScreen(true);
 				ghost.init(width, height);
+				if (title && !cfg().titleButtonFree) {
+					startFromAnchor();
+				}
 			} catch (Exception e) {
 				ghost = null; // just no backdrop
 			} finally {
@@ -54,6 +87,19 @@ public final class PauseLayoutScreen extends Screen {
 			}
 		}
 		SmartShotsConfig c = cfg();
+		if (title) {
+			Component treset = Component.translatable("smartshots.pause_editor.reset");
+			Component tdone = Component.translatable("smartshots.pause_editor.done");
+			int trw = font.width(treset) + 16;
+			int tdw = font.width(tdone) + 20;
+			int tx = Math.max(4, (width - (trw + 4 + tdw)) / 2);
+			addRenderableWidget(FlatButton.text(tx, barY() + 1, trw, treset, FlatButton.Style.GHOST, b -> {
+				cfg().titleButtonFree = false;
+				rebuildWidgets();
+			}));
+			addRenderableWidget(FlatButton.text(tx + trw + 4, barY() + 1, tdw, tdone, FlatButton.Style.ACCENT, b -> onClose()));
+			return;
+		}
 		boolean preview = c.pauseButtonStyle == PauseStyle.PREVIEW;
 		int sliderW = 150;
 		int styleW = 0;
@@ -113,9 +159,25 @@ public final class PauseLayoutScreen extends Screen {
 		PauseButtons.LatestShot.refresh();
 	}
 
+	/** Not placed yet: start where the button sits in the icon row, next to the accessibility button. */
+	private void startFromAnchor() {
+		Component accessibility = Component.translatable("options.accessibility");
+		for (net.minecraft.client.gui.components.events.GuiEventListener child : ghost.children()) {
+			if (child instanceof net.minecraft.client.gui.components.SpriteIconButton b && b.getMessage().equals(accessibility)) {
+				int s = PauseButtons.TITLE_SIZE;
+				int rx = width - 2 * PauseButtons.MARGIN - s;
+				int ry = height - 2 * PauseButtons.MARGIN - s;
+				int x = b.getX() + b.getWidth() + 4;
+				cfg().titleButtonX = rx <= 0 ? 0.5f : Math.clamp((x - PauseButtons.MARGIN) / (float) rx, 0f, 1f);
+				cfg().titleButtonY = ry <= 0 ? 0.5f : Math.clamp((b.getY() - PauseButtons.MARGIN) / (float) ry, 0f, 1f);
+				return;
+			}
+		}
+	}
+
 	/** The toolbar goes to the half of the screen the button isn't in. */
 	private int barY() {
-		return cfg().pauseButtonY > 0.5f ? 22 : height - BAR_H - 10;
+		return posY() > 0.5f ? 22 : height - BAR_H - 10;
 	}
 
 	@Override
@@ -137,7 +199,7 @@ public final class PauseLayoutScreen extends Screen {
 			ghost.extractRenderState(g, -1, -1, a); // no hover effects on the backdrop
 		}
 		g.fill(0, 0, width, height, 0x60000000);
-		PauseButtons.Layout l = PauseButtons.layout(width, height, cfg());
+		PauseButtons.Layout l = layout();
 		boolean hot = dragging || inside(l, mouseX, mouseY);
 
 		// Free area and the snap guides while dragging.
@@ -145,7 +207,9 @@ public final class PauseLayoutScreen extends Screen {
 			Ui.rect(g, width / 2, 0, 1, height, 0x30FFFFFF);
 			Ui.rect(g, 0, height / 2, width, 1, 0x30FFFFFF);
 		}
-		if (cfg().pauseButtonStyle == PauseStyle.PREVIEW) {
+		if (title) {
+			drawIcon(g, l.gx(), l.gy(), l.gw(), Icons.CAMERA, hot);
+		} else if (cfg().pauseButtonStyle == PauseStyle.PREVIEW) {
 			PauseButtons.drawPreview(g, l.gx(), l.gy(), l.gw(), l.gh(), hot);
 		} else {
 			drawIcon(g, l.gx(), l.gy(), l.gw(), Icons.CAMERA, hot);
@@ -163,7 +227,7 @@ public final class PauseLayoutScreen extends Screen {
 		int by = barY();
 		Ui.rect(g, 0, by - 8, width, BAR_H + 12, 0xD0101216);
 		Component hint = Component.translatable("smartshots.pause_editor.hint");
-		int hy = cfg().pauseButtonY > 0.5f ? by + BAR_H + 8 : by - 20;
+		int hy = posY() > 0.5f ? by + BAR_H + 8 : by - 20;
 		Ui.rect(g, (width - font.width(hint)) / 2 - 6, hy - 3, font.width(hint) + 12, 14, 0xB0000000);
 		g.text(font, hint, (width - font.width(hint)) / 2, hy, Theme.TEXT_DIM, false);
 		super.extractRenderState(g, mouseX, mouseY, a);
@@ -190,7 +254,7 @@ public final class PauseLayoutScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
-		PauseButtons.Layout l = PauseButtons.layout(width, height, cfg());
+		PauseButtons.Layout l = layout();
 		if (event.button() == 0 && inside(l, event.x(), event.y())) {
 			dragging = true;
 			offX = event.x() - l.x();
@@ -205,10 +269,9 @@ public final class PauseLayoutScreen extends Screen {
 		if (!dragging) {
 			return super.mouseDragged(event, dx, dy);
 		}
-		PauseButtons.Layout l = PauseButtons.layout(width, height, cfg());
+		PauseButtons.Layout l = layout();
 		boolean snap = !event.hasShiftDown();
-		cfg().pauseButtonX = fraction(event.x() - offX, width, l.w(), snap);
-		cfg().pauseButtonY = fraction(event.y() - offY, height, l.h(), snap);
+		setPos(fraction(event.x() - offX, width, l.w(), snap), fraction(event.y() - offY, height, l.h(), snap));
 		return true;
 	}
 
@@ -241,8 +304,8 @@ public final class PauseLayoutScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-		PauseButtons.Layout l = PauseButtons.layout(width, height, cfg());
-		if (sy != 0 && inside(l, mx, my)) {
+		PauseButtons.Layout l = layout();
+		if (!title && sy != 0 && inside(l, mx, my)) {
 			SmartShotsConfig c = cfg();
 			int step = (int) Math.signum(sy);
 			if (c.pauseButtonStyle == PauseStyle.PREVIEW) {
@@ -270,9 +333,8 @@ public final class PauseLayoutScreen extends Screen {
 		};
 		if ((dx != 0 || dy != 0) && !(getFocused() instanceof FlatSlider)) {
 			int step = event.hasShiftDown() ? 10 : 1;
-			PauseButtons.Layout l = PauseButtons.layout(width, height, cfg());
-			cfg().pauseButtonX = fraction(l.x() + dx * step, width, l.w(), false);
-			cfg().pauseButtonY = fraction(l.y() + dy * step, height, l.h(), false);
+			PauseButtons.Layout l = layout();
+			setPos(fraction(l.x() + dx * step, width, l.w(), false), fraction(l.y() + dy * step, height, l.h(), false));
 			return true;
 		}
 		return super.keyPressed(event);

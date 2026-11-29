@@ -34,7 +34,7 @@ public final class PauseButtons {
 	public static final int GAP = 3;
 	public static final int PANO = 20;
 	/** Set while the layout editor builds the pause screen it shows behind itself. */
-	static boolean suppress;
+	public static boolean suppress;
 
 	private PauseButtons() {
 	}
@@ -76,6 +76,21 @@ public final class PauseButtons {
 		return c.pauseButtonStyle == SmartShotsConfig.PauseStyle.PREVIEW
 			? new int[]{c.pauseButtonPreviewW, Math.round(c.pauseButtonPreviewW * 9 / 16f)}
 			: new int[]{c.pauseButtonIconSize, c.pauseButtonIconSize};
+	}
+
+	/** The main menu button: a plain 20 px icon button at the free position. */
+	public static final int TITLE_SIZE = 20;
+
+	static Layout titleLayout(int sw, int sh, SmartShotsConfig c) {
+		int s = TITLE_SIZE;
+		int x = MARGIN + Math.round(c.titleButtonX * Math.max(0, sw - 2 * MARGIN - s));
+		int y = MARGIN + Math.round(c.titleButtonY * Math.max(0, sh - 2 * MARGIN - s));
+		return new Layout(x, y, s, s, false, 0, 0, 0, x, y, s, s);
+	}
+
+	public static int[] titlePos(int sw, int sh, SmartShotsConfig c) {
+		Layout l = titleLayout(sw, sh, c);
+		return new int[]{l.x(), l.y()};
 	}
 
 	static Layout layout(int sw, int sh, SmartShotsConfig c) {

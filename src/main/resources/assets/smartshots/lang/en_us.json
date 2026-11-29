@@ -602,5 +602,10 @@
   "smartshots.pause_editor.style.icon": "Button",
   "smartshots.pause_editor.reset": "Default",
   "smartshots.pause_editor.done": "Done",
-  "smartshots.pause_editor.size": "Size"
+  "smartshots.pause_editor.size": "Size",
+  "smartshots.settings.title_layout": "Main menu button: place",
+  "smartshots.settings.title_layout.tooltip": "Where the gallery button sits on the title screen, separately from the pause menu",
+  "smartshots.title_editor.title": "Main menu button",
+  "smartshots.title_editor.mode.row": "Next to the accessibility button",
+  "smartshots.title_editor.mode.free": "Custom place"
 }

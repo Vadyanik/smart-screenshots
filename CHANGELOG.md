@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0+mc26.3
+- The main menu button now has its own place, separate from the pause menu one (settings → "Main menu
+  button: place"): drag it anywhere over the title screen, or press Default to put it back next to the
+  accessibility button.
+
 ## 1.21.0+mc26.3
 - Panorama per shot type (settings, "Panoramas"): off, shot + 360°, or 360° only, separately for auto,
   new players, fans, balance, advancements and F2. "Shot + 360°" saves the normal shot of your view and a
