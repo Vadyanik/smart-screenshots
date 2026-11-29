@@ -12,8 +12,11 @@ get `+mc<minecraft_version>` appended (e.g. `smart-screenshots-1.1.0+mc26.3.jar`
   folder layout) that need migration, or dropping a Minecraft version. Resets MINOR and PATCH.
 - Several changes in one build: bump by the largest one only.
 - Bump before building a jar for the player, and add a line to `CHANGELOG.md`.
-- Commit every version without being asked: once the jar for a new version is built and deployed, commit
-  everything on `main` with the message `v<version>: <short summary>` and tag it `v<version>` (no push unless asked).
+- Release every version without being asked: once the jar for a new version is built and deployed, commit
+  everything on `main` with the message `v<version>: <short summary>`, tag it `v<version>`, push `main` and
+  the tag to `origin` (github.com/Vadyanik/smart-screenshots), and create a GitHub release:
+  `gh release create v<version> build/libs/smart-screenshots-<version>+mc<mc>.jar --title "Smart Screenshots <version> (MC <mc>)" --notes-file <notes> --latest`,
+  where the notes are that version's CHANGELOG.md entry plus "Requires Minecraft <mc>, Fabric Loader and Fabric API."
 
 ## Build & deploy
 
