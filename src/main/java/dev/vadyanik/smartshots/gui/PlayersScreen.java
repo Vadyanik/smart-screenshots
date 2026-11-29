@@ -166,18 +166,21 @@ public class PlayersScreen extends Screen {
 			refilter();
 		});
 		addRenderableWidget(search);
-		sortButton = FlatButton.icon(searchX + searchW + 4, 6, Ui.SORT, sortTooltip(), b -> {
-			leastFirst = !leastFirst;
-			b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(sortTooltip()));
-			scroll = 0;
-			refilter();
-		});
+		sortButton = FlatButton.icon(searchX + searchW + 4, 6, Ui.SORT, sortTooltip(), b -> toggleSort());
 		addRenderableWidget(sortButton);
 		refilter();
 	}
 
+	private void toggleSort() {
+		leastFirst = !leastFirst;
+		sortButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(sortTooltip()));
+		scroll = 0;
+		refilter();
+	}
+
 	private static Component sortTooltip() {
-		return Component.translatable(leastFirst ? "smartshots.players.sort_least" : "smartshots.players.sort_most");
+		return dev.vadyanik.smartshots.config.Hotkey.PLAYERS_SORT.tooltip(
+			leastFirst ? "smartshots.players.sort_least" : "smartshots.players.sort_most");
 	}
 
 	private void refilter() {
@@ -358,6 +361,11 @@ public class PlayersScreen extends Screen {
 	/** Enter in the search box: the profile of the best match, or of the typed nick as is. */
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		if (dev.vadyanik.smartshots.config.Hotkey.PLAYERS_SORT.matches(event)
+			&& !(search != null && search.isFocused() && !event.hasControlDownWithQuirk() && !event.hasAltDown())) {
+			toggleSort();
+			return true;
+		}
 		if (search != null && search.isFocused()
 			&& (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
 			String q = search.getValue().strip();

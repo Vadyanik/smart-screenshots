@@ -1,6 +1,7 @@
 package dev.vadyanik.smartshots.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.vadyanik.smartshots.config.Hotkey;
 import dev.vadyanik.smartshots.gui.ui.FlatButton;
 import dev.vadyanik.smartshots.gui.ui.Theme;
 import dev.vadyanik.smartshots.gui.ui.Ui;
@@ -108,27 +109,8 @@ public class EditorScreen extends Screen {
 			return SmartIcons.tool(id);
 		}
 
-		/** The hotkey letter (keys are physical, so it is the same on every layout). */
-		String keyName() {
-			return switch (this) {
-				case MOVE -> "V";
-				case PEN -> "P";
-				case MARKER -> "M";
-				case LINE -> "L";
-				case ARROW -> "A";
-				case RECT -> "R";
-				case ELLIPSE -> "O";
-				case TEXT -> "T";
-				case COUNTER -> "N";
-				case STICKER -> "I";
-				case CAPTION -> "G";
-				case FILTER -> "F";
-				case BLUR -> "B";
-				case PIXELATE -> "X";
-				case SPOTLIGHT -> "S";
-				case CROP -> "C";
-				case ERASER -> "E";
-			};
+		Hotkey hotkey() {
+			return Hotkey.valueOf("EDITOR_TOOL_" + name());
 		}
 	}
 
@@ -207,17 +189,26 @@ public class EditorScreen extends Screen {
 		addRenderableWidget(new FlatButton(6, 4, 20, 20, Component.translatable("smartshots.editor.done"), Ui.ARROW_LEFT,
 			FlatButton.Style.GHOST, false, b -> onClose()));
 		int x = width - 6 - 64;
-		addRenderableWidget(FlatButton.text(x, 4, 64, Component.translatable("smartshots.editor.done"), FlatButton.Style.ACCENT, b -> onClose()));
+		FlatButton done = addRenderableWidget(FlatButton.text(x, 4, 64, Component.translatable("smartshots.editor.done"), FlatButton.Style.ACCENT, b -> onClose()));
+		done.setTooltip(Tooltip.create(Hotkey.EDITOR_DONE.tooltip("smartshots.editor.done")));
 		x -= 24;
-		addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.SHARE, Component.translatable("smartshots.editor.share"), b -> share()));
+		addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.SHARE, Hotkey.EDITOR_SHARE.tooltip("smartshots.editor.share"), b -> share()));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 4, Ui.COPY, Component.translatable("smartshots.editor.copy"), b -> copy()));
+		addRenderableWidget(FlatButton.icon(x, 4, Ui.COPY, Hotkey.EDITOR_COPY.tooltip("smartshots.editor.copy"), b -> copy()));
+		x -= 22;
+		addRenderableWidget(FlatButton.icon(x, 4, Ui.CHECK, Hotkey.EDITOR_SAVE.tooltip("smartshots.editor.save"), b -> save()));
 		x -= 26;
-		addRenderableWidget(FlatButton.icon(x, 4, Ui.TRASH, Component.translatable("smartshots.editor.clear"), b -> clearAll()));
+		addRenderableWidget(FlatButton.icon(x, 4, Ui.TRASH, Hotkey.EDITOR_CLEAR.tooltip("smartshots.editor.clear"), b -> clearAll()));
 		x -= 22;
-		redoButton = addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.REDO, Component.translatable("smartshots.editor.redo"), b -> redo()));
+		redoButton = addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.REDO, Hotkey.EDITOR_REDO.tooltip("smartshots.editor.redo"), b -> redo()));
 		x -= 22;
-		undoButton = addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.UNDO, Component.translatable("smartshots.editor.undo"), b -> undo()));
+		undoButton = addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.UNDO, Hotkey.EDITOR_UNDO.tooltip("smartshots.editor.undo"), b -> undo()));
+		x -= 34;
+		FlatButton zoomReset = addRenderableWidget(FlatButton.text(x, 4, 30, Component.literal("1:1"), FlatButton.Style.GHOST, b -> {
+			zoom = 1;
+			panX = panY = 0;
+		}));
+		zoomReset.setTooltip(Tooltip.create(Hotkey.EDITOR_ZOOM_RESET.tooltip("smartshots.hotkey.editor.zoom_reset")));
 
 		Tool[] tools = Tool.values();
 		for (int i = 0; i < tools.length; i++) {
@@ -226,7 +217,7 @@ public class EditorScreen extends Screen {
 			int by = TOP_H + 6 + (i / 2) * 22;
 			FlatButton b = FlatButton.icon(bx, by, t.icon(), Component.translatable("smartshots.editor.tool." + t.id), btn -> selectTool(t));
 			b.setTooltip(Tooltip.create(Component.translatable("smartshots.editor.tool." + t.id)
-				.append(Component.literal("  " + t.keyName()).withColor(Theme.TEXT_FAINT))
+				.append(Component.literal("  " + t.hotkey().combo().display()).withColor(Theme.TEXT_FAINT))
 				.append(Component.literal("\n"))
 				.append(Component.translatable("smartshots.editor.hint." + t.id).withColor(Theme.TEXT_DIM))));
 			toolButtons.add(addRenderableWidget(b));
@@ -477,6 +468,11 @@ public class EditorScreen extends Screen {
 	}
 
 	/** Saves the metadata and rebuilds the PNG now (it also happens on its own shortly after each change). */
+	private void save() {
+		flush();
+		setStatus(Component.translatable("smartshots.editor.saved"), Theme.GREEN);
+	}
+
 	private void flush() {
 		if (!dirty) {
 			return;
@@ -1547,49 +1543,54 @@ public class EditorScreen extends Screen {
 			}
 			return true; // letters go to charTyped
 		}
-		if (event.hasControlDownWithQuirk()) {
-			if (key == InputConstants.KEY_Z) {
-				if (event.hasShiftDown()) {
-					redo();
-				} else {
-					undo();
-				}
-				return true;
-			}
-			if (key == InputConstants.KEY_Y) {
-				redo();
-				return true;
-			}
-			if (event.isCopy()) {
-				copy();
-				return true;
-			}
-			if (key == InputConstants.KEY_S) {
-				flush();
-				setStatus(Component.translatable("smartshots.editor.saved"), Theme.GREEN);
-				return true;
-			}
+		if (Hotkey.EDITOR_UNDO.matches(event)) {
+			undo();
+			return true;
 		}
-		if (key == InputConstants.KEY_LBRACKET || key == InputConstants.KEY_MINUS) {
+		if (Hotkey.EDITOR_REDO.matches(event)) {
+			redo();
+			return true;
+		}
+		if (Hotkey.EDITOR_COPY.matches(event)) {
+			copy();
+			return true;
+		}
+		if (Hotkey.EDITOR_SAVE.matches(event)) {
+			save();
+			return true;
+		}
+		if (Hotkey.EDITOR_DONE.matches(event)) {
+			onClose();
+			return true;
+		}
+		if (Hotkey.EDITOR_SHARE.matches(event)) {
+			share();
+			return true;
+		}
+		if (Hotkey.EDITOR_CLEAR.matches(event)) {
+			clearAll();
+			return true;
+		}
+		if (Hotkey.EDITOR_SIZE_DOWN.matches(event)) {
 			nudgeSize(-1);
 			return true;
 		}
-		if (key == InputConstants.KEY_RBRACKET || key == InputConstants.KEY_EQUALS) {
+		if (Hotkey.EDITOR_SIZE_UP.matches(event)) {
 			nudgeSize(1);
 			return true;
 		}
-		if (key == InputConstants.KEY_0) {
+		if (Hotkey.EDITOR_ZOOM_RESET.matches(event)) {
 			zoom = 1;
 			panX = panY = 0;
 			return true;
 		}
-		if (!event.hasControlDownWithQuirk() && !event.hasAltDown()) {
-			for (Tool t : Tool.values()) {
-				if (t.key == key) {
-					selectTool(t);
-					return true;
-				}
+		for (Tool t : Tool.values()) {
+			if (t.hotkey().matches(event)) {
+				selectTool(t);
+				return true;
 			}
+		}
+		if (!event.hasControlDownWithQuirk() && !event.hasAltDown()) {
 			if (key >= InputConstants.KEY_1 && key <= InputConstants.KEY_9) {
 				int i = key - InputConstants.KEY_1;
 				if (i < COLORS.length) {

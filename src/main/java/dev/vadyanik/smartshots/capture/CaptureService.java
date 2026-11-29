@@ -102,7 +102,7 @@ public final class CaptureService {
 		return switch (trigger) {
 			case MANUAL -> cfg.panoramaManual;
 			case AUTO -> cfg.panoramaAuto != SmartShotsConfig.PanoramaAuto.OFF;
-			case ADVANCEMENT, NEW_PLAYER, FAN -> cfg.panoramaAuto == SmartShotsConfig.PanoramaAuto.ALL;
+			case ADVANCEMENT, NEW_PLAYER, FAN, BALANCE -> cfg.panoramaAuto == SmartShotsConfig.PanoramaAuto.ALL;
 			default -> false;
 		};
 	}
@@ -154,11 +154,23 @@ public final class CaptureService {
 		}
 	}
 
-	/** A fan-list shot ({@link PlayerMeet}): fans in view again, tagged {@code fan:<nick>}. */
-	static void captureFan(Minecraft mc, java.util.Map<java.util.UUID, String> fans) {
+	/**
+	 * A fan-list shot ({@link PlayerMeet}): fans in view again, tagged {@code fan:<nick>}; players
+	 * under the median on the same shot get {@code balance:<nick>}.
+	 */
+	static void captureFan(Minecraft mc, java.util.Map<java.util.UUID, String> fans, java.util.Map<java.util.UUID, String> low) {
 		ShotMeta meta = capture(mc, Trigger.FAN, List.of(), List.of());
 		if (meta != null) {
 			PlayerMeet.tag(meta, fans, "fan:");
+			PlayerMeet.tag(meta, low, "balance:");
+		}
+	}
+
+	/** A balance shot ({@link PlayerMeet}): players under the median, tagged {@code balance:<nick>}. */
+	static void captureBalance(Minecraft mc, java.util.Map<java.util.UUID, String> low) {
+		ShotMeta meta = capture(mc, Trigger.BALANCE, List.of(), List.of());
+		if (meta != null) {
+			PlayerMeet.tag(meta, low, "balance:");
 		}
 	}
 
@@ -502,7 +514,7 @@ public final class CaptureService {
 		Trigger trigger = saved.meta().trigger();
 		SmartShotsConfig.Notify notify = switch (trigger) {
 			case MANUAL -> SmartShotsConfig.get().manualNotify;
-			case ADVANCEMENT, NEW_PLAYER, FAN -> SmartShotsConfig.get().autoNotify;
+			case ADVANCEMENT, NEW_PLAYER, FAN, BALANCE -> SmartShotsConfig.get().autoNotify;
 			default -> SmartShotsConfig.Notify.NONE; // interval shots are silent
 		};
 		Path file = saved.file();

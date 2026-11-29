@@ -4,6 +4,7 @@ import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vadyanik.smartshots.capture.CaptureScheduler;
 import dev.vadyanik.smartshots.config.SmartShotsConfig;
+import dev.vadyanik.smartshots.config.Hotkey;
 import dev.vadyanik.smartshots.gui.ui.FlatButton;
 import dev.vadyanik.smartshots.gui.ui.FlatEditBox;
 import dev.vadyanik.smartshots.gui.ui.Theme;
@@ -93,7 +94,7 @@ public class GalleryScreen extends Screen {
 
 	enum Filter {
 		ALL("all", null), MANUAL("manual", Trigger.MANUAL), ADVANCEMENT("advancement", Trigger.ADVANCEMENT),
-		NEW_PLAYER("new_player", Trigger.NEW_PLAYER), FAN("fan", Trigger.FAN);
+		NEW_PLAYER("new_player", Trigger.NEW_PLAYER), FAN("fan", Trigger.FAN), BALANCE("balance", Trigger.BALANCE);
 
 		final String key;
 		final @Nullable Trigger trigger;
@@ -108,6 +109,9 @@ public class GalleryScreen extends Screen {
 	private EditBox search;
 	/** Tile under the mouse in the last frame (Ctrl+C copies it). */
 	private Library.@Nullable Shot hoveredShot;
+	/** Mouse position of the current frame (tile overlays). */
+	private int hoverMouseX;
+	private int hoverMouseY;
 	private long copyAt;
 	private boolean copyOk;
 	private boolean exporting;
@@ -217,14 +221,14 @@ public class GalleryScreen extends Screen {
 		addRenderableWidget(search);
 
 		int bx = this.width - PAD - 5 * 22 + 2;
-		FlatButton players = FlatButton.icon(bx, 6, Ui.PERSON, playersTooltip(), b -> minecraft.gui.setScreen(new PlayersScreen(this)));
+		FlatButton players = FlatButton.icon(bx, 6, Ui.PERSON, Hotkey.GALLERY_PLAYERS.tooltip(playersTooltip()), b -> minecraft.gui.setScreen(new PlayersScreen(this)));
 		addRenderableWidget(players);
 		bx += 22;
-		addRenderableWidget(FlatButton.icon(bx, 6, Ui.EXPORT, Component.translatable("smartshots.button.export"), b -> exportVisible()));
+		addRenderableWidget(FlatButton.icon(bx, 6, Ui.EXPORT, Hotkey.GALLERY_EXPORT.tooltip("smartshots.button.export"), b -> exportVisible()));
 		bx += 22;
-		addRenderableWidget(FlatButton.icon(bx, 6, Ui.SETTINGS, Component.translatable("smartshots.button.settings"),
+		addRenderableWidget(FlatButton.icon(bx, 6, Ui.SETTINGS, Hotkey.GALLERY_SETTINGS.tooltip("smartshots.button.settings"),
 			b -> minecraft.gui.setScreen(new SettingsScreen(this))));
-		addRenderableWidget(FlatButton.icon(bx + 22, 6, Ui.FOLDER, Component.translatable("smartshots.button.open_folder"), b -> openFolder()));
+		addRenderableWidget(FlatButton.icon(bx + 22, 6, Ui.FOLDER, Hotkey.GALLERY_FOLDER.tooltip("smartshots.button.open_folder"), b -> openFolder()));
 		addRenderableWidget(FlatButton.icon(bx + 44, 6, Ui.CLOSE, Component.translatable("smartshots.button.close"), b -> onClose()));
 
 		if (library == null || dirty) {
@@ -290,6 +294,7 @@ public class GalleryScreen extends Screen {
 			}
 			scanError = null;
 			lib.attachOthers(others);
+			dev.vadyanik.smartshots.storage.BalanceMigration.run(lib);
 			library = lib;
 			if (open != null) {
 				open.onLibraryReady();
@@ -734,6 +739,8 @@ public class GalleryScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+		hoverMouseX = mouseX;
+		hoverMouseY = mouseY;
 		scroll += (scrollTarget - scroll) * 0.45;
 		if (Math.abs(scrollTarget - scroll) < 0.5) {
 			scroll = scrollTarget;
@@ -881,14 +888,9 @@ public class GalleryScreen extends Screen {
 		if (!compact) {
 			g.text(font, autoLabel, ax + 19, y + 5, autoOn ? Theme.TEXT : ahover ? Theme.TEXT : Theme.TEXT_DIM, false);
 		}
-		hits.add(new Hit(ax, y, aw, h, () -> {
-			SmartShotsConfig.get().galleryShowAuto = !SmartShotsConfig.get().galleryShowAuto;
-			SmartShotsConfig.save();
-			applyFilters();
-			scroll = scrollTarget = 0;
-		}));
+		hits.add(new Hit(ax, y, aw, h, this::toggleShowAuto));
 		if (ahover) {
-			g.setTooltipForNextFrame(font, Component.translatable("smartshots.filter.show_auto.tooltip"), mouseX, mouseY);
+			g.setTooltipForNextFrame(font, Hotkey.GALLERY_SHOW_AUTO.tooltip("smartshots.filter.show_auto.tooltip"), mouseX, mouseY);
 		}
 
 		// Sort toggle
@@ -901,10 +903,23 @@ public class GalleryScreen extends Screen {
 		}
 		Ui.icon(g, Ui.SORT, sx + 7, y + 5, 6, 8, newestFirst ? Theme.TEXT_FAINT : Theme.ACCENT);
 		g.text(font, sort, sx + 18, y + 5, hover ? Theme.TEXT : Theme.TEXT_DIM, false);
-		hits.add(new Hit(sx, y, sw, h, () -> {
-			newestFirst = !newestFirst;
-			applyFilters();
-		}));
+		hits.add(new Hit(sx, y, sw, h, this::toggleSort));
+		if (hover) {
+			g.setTooltipForNextFrame(font, Hotkey.GALLERY_SORT.tooltip(Component.literal(sort)), mouseX, mouseY);
+		}
+	}
+
+	private void toggleSort() {
+		newestFirst = !newestFirst;
+		applyFilters();
+	}
+
+	/** Next / previous type tab. */
+	private void cycleFilter(int dir) {
+		Filter[] all = Filter.values();
+		savedFilter = all[Math.floorMod(savedFilter.ordinal() + dir, all.length)];
+		applyFilters();
+		scroll = scrollTarget = 0;
 	}
 
 	private String label(Filter f) {
@@ -1000,7 +1015,7 @@ public class GalleryScreen extends Screen {
 			bx += badge(g, bx, y + 4, Ui.TROPHY, null, Theme.GOLD);
 		} else if (trig == Trigger.AUTO) {
 			bx += badge(g, bx, y + 4, Ui.CLOCK, null, Theme.GREEN);
-		} else if (trig == Trigger.NEW_PLAYER || trig == Trigger.FAN) {
+		} else if (trig == Trigger.NEW_PLAYER || trig == Trigger.FAN || trig == Trigger.BALANCE) {
 			bx += badge(g, bx, y + 4, Ui.PERSON, null, trig.color);
 		}
 		if (shot.meta.tags.contains("freecam")) {
@@ -1015,6 +1030,15 @@ public class GalleryScreen extends Screen {
 		if (shot.meta.favorite) {
 			Ui.rect(g, x + tileW - 17, y + 4, 13, 12, 0xB0000000);
 			Ui.icon(g, Ui.STAR_SMALL, x + tileW - 15, y + 6, 9, 8, Theme.GOLD);
+		}
+		if (hover) {
+			int[] cb = copyBox(shot, x, y);
+			boolean over = hoverMouseX >= cb[0] && hoverMouseX < cb[0] + cb[2] && hoverMouseY >= cb[1] && hoverMouseY < cb[1] + cb[3];
+			Ui.rect(g, cb[0], cb[1], cb[2], cb[3], over ? 0xE0000000 : 0xB0000000);
+			Ui.icon(g, Ui.COPY, cb[0] + 2, cb[1] + 2, 9, 9, over ? Theme.TEXT : Theme.TEXT_DIM);
+			if (over) {
+				g.setTooltipForNextFrame(font, Hotkey.GALLERY_COPY.tooltip("smartshots.gallery.copy_tile"), hoverMouseX, hoverMouseY);
+			}
 		}
 
 		if (hover) {
@@ -1172,6 +1196,11 @@ public class GalleryScreen extends Screen {
 					int y = off + t.y;
 					if (mx >= t.x && mx < t.x + tileW && my >= y && my < y + tileH) {
 						playClick();
+						int[] cb = copyBox(t.shot, t.x, y);
+						if (button == InputConstants.MOUSE_BUTTON_LEFT && mx >= cb[0] && mx < cb[0] + cb[2] && my >= cb[1] && my < cb[1] + cb[3]) {
+							copyShot(t.shot);
+							return true;
+						}
 						if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
 							t.shot.meta.favorite = !t.shot.meta.favorite;
 							ScreenshotStore.updateMeta(t.shot.file, t.shot.meta);
@@ -1225,24 +1254,77 @@ public class GalleryScreen extends Screen {
 		return true;
 	}
 
+	private void toggleShowAuto() {
+		SmartShotsConfig.get().galleryShowAuto = !SmartShotsConfig.get().galleryShowAuto;
+		SmartShotsConfig.save();
+		applyFilters();
+		scroll = scrollTarget = 0;
+	}
+
+	private void copyShot(Library.Shot shot) {
+		copyAt = 0;
+		ClipboardImage.copy(shot.file, ok -> {
+			copyOk = ok;
+			copyAt = System.currentTimeMillis();
+		});
+	}
+
+	/** The copy button drawn on a hovered tile {x, y, w, h}. */
+	private int[] copyBox(Library.Shot shot, int x, int y) {
+		return new int[]{x + tileW - (shot.meta.favorite ? 32 : 17), y + 4, 13, 12};
+	}
+
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		if (search.isFocused() && !currentSuggestions.isEmpty() && event.key() == InputConstants.KEY_TAB) {
 			acceptSuggestion(currentSuggestions.getFirst());
 			return true;
 		}
-		if (event.hasControlDown() && event.key() == InputConstants.KEY_F) {
-			setFocused(search);
-			search.setFocused(true);
-			return true;
-		}
-		if (event.isCopy() && !search.isFocused() && hoveredShot != null) {
-			copyAt = 0;
-			ClipboardImage.copy(hoveredShot.file, ok -> {
-				copyOk = ok;
-				copyAt = System.currentTimeMillis();
-			});
-			return true;
+		Hotkey.Combo pressed = Hotkey.Combo.of(event);
+		// While typing in the search, plain letters are text: only Ctrl / Alt combos act.
+		boolean typing = search.isFocused() && (pressed.mods() & (Hotkey.Combo.CTRL | Hotkey.Combo.ALT)) == 0;
+		if (!typing) {
+			if (Hotkey.GALLERY_SEARCH.matches(event)) {
+				setFocused(search);
+				search.setFocused(true);
+				return true;
+			}
+			if (Hotkey.GALLERY_COPY.matches(event) && hoveredShot != null && !(search.isFocused() && event.isCopy())) {
+				copyShot(hoveredShot);
+				return true;
+			}
+			if (Hotkey.GALLERY_PLAYERS.matches(event)) {
+				minecraft.gui.setScreen(new PlayersScreen(this));
+				return true;
+			}
+			if (Hotkey.GALLERY_EXPORT.matches(event)) {
+				exportVisible();
+				return true;
+			}
+			if (Hotkey.GALLERY_SETTINGS.matches(event)) {
+				minecraft.gui.setScreen(new SettingsScreen(this));
+				return true;
+			}
+			if (Hotkey.GALLERY_FOLDER.matches(event)) {
+				openFolder();
+				return true;
+			}
+			if (Hotkey.GALLERY_SHOW_AUTO.matches(event)) {
+				toggleShowAuto();
+				return true;
+			}
+			if (Hotkey.GALLERY_SORT.matches(event)) {
+				toggleSort();
+				return true;
+			}
+			if (Hotkey.GALLERY_FILTER_PREV.matches(event)) {
+				cycleFilter(-1);
+				return true;
+			}
+			if (Hotkey.GALLERY_FILTER_NEXT.matches(event)) {
+				cycleFilter(1);
+				return true;
+			}
 		}
 		if (event.isEscape() && search.isFocused() && !search.getValue().isEmpty()) {
 			search.setValue("");

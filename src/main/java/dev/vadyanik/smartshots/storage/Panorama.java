@@ -237,7 +237,7 @@ public final class Panorama {
 				if (m.playerItems != null) m.playerItems.remove(nick);
 				if (m.playerGear != null) m.playerGear.remove(nick);
 			}
-			m.tags.removeIf(t -> (t.startsWith("met:") || t.startsWith("fan:")) && gone.contains(t.substring(4)));
+			m.tags.removeIf(t -> (t.startsWith("met:") || t.startsWith("fan:") || t.startsWith("balance:")) && gone.contains(t.substring(t.indexOf(':') + 1)));
 		}
 		return m;
 	}

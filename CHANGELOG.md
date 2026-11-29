@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.20.0+mc26.3
+- Every hotkey can be changed in the mod settings (section "Hotkeys"): in-game keys (gallery, panorama,
+  vanilla screenshot, auto on/off, copy / share last) and the keys of the gallery, viewer, editor, players
+  and profile screens, with Ctrl / Shift / Alt. Clashes are shown in red; right click resets a key,
+  Backspace unbinds. Button tooltips show the current key.
+- Buttons for what was keyboard only and keys for what was mouse only: copy button on gallery tiles,
+  clickable zoom pill and panorama compass (reset), editor save and 1:1 zoom buttons; new keys for open
+  file / folder, note, waypoint, sort, type tabs, players sort, profile fan / shots, editor share / clear.
+- Pause menu: the gallery button (and a new panorama button) no longer go into vanilla's icon row, which
+  pushed it under other mods' buttons; they take the first free spot and move if another mod's button
+  lands on them.
+- Shots of players under the median are their own type "Balance" (filter tab, `type:balance`,
+  `_balance` files, tags `balance:<nick>`), no longer mixed with fan shots. Earlier balance shots are
+  moved over once (fan shots since 1.17 whose players aren't on the fan list).
+
 ## 1.19.0+mc26.3
 - 360° panoramas. The panorama key (F7 by default) takes one: the world is rendered in all six directions
   between two frames (no HUD, hand, bobbing or fire overlay) and stitched into a 2:1 equirectangular PNG

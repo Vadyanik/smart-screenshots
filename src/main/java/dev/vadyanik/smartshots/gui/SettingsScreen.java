@@ -154,6 +154,25 @@ public class SettingsScreen extends Screen {
 		y = add(heightSlider("archive_height", c.archiveMaxHeight, v -> c.archiveMaxHeight = v), y);
 		y = add(toggle("archive_auto_only", () -> c.archiveAutoOnly, v -> c.archiveAutoOnly = v), y);
 		y = add(new ArchiveRow(colX, colW), y);
+
+		y = section(y, "smartshots.settings.section.hotkeys");
+		y = add(new ResetKeysRow(colX, colW, this), y);
+		y = section(y, "smartshots.hotkeys.ctx.game");
+		Minecraft mc = Minecraft.getInstance();
+		for (net.minecraft.client.KeyMapping km : new net.minecraft.client.KeyMapping[]{
+			dev.vadyanik.smartshots.SmartShots.openGalleryKey, dev.vadyanik.smartshots.SmartShots.panoramaKey,
+			mc.options.keyScreenshot, dev.vadyanik.smartshots.SmartShots.toggleAutoKey,
+			dev.vadyanik.smartshots.SmartShots.copyLastKey, dev.vadyanik.smartshots.SmartShots.shareLastKey}) {
+			y = add(new KeyRow(colX, colW, this, new MappingBinding(km)), y);
+		}
+		dev.vadyanik.smartshots.config.Hotkey.Ctx ctx = null;
+		for (dev.vadyanik.smartshots.config.Hotkey h : dev.vadyanik.smartshots.config.Hotkey.values()) {
+			if (h.ctx != ctx) {
+				ctx = h.ctx;
+				y = section(y, "smartshots.hotkeys.ctx." + ctx.name().toLowerCase(Locale.ROOT));
+			}
+			y = add(new KeyRow(colX, colW, this, new HotkeyBinding(h)), y);
+		}
 		contentH = y + 12;
 		scroll = Mth.clamp(scroll, 0, maxScroll());
 		reposition();
@@ -297,6 +316,237 @@ public class SettingsScreen extends Screen {
 	public void onClose() {
 		SmartShotsConfig.save();
 		minecraft.gui.setScreen(parent);
+	}
+
+	// ------------------------------------------------------------------ hotkeys
+
+	/** The key row waiting for a key press, or null. */
+	private KeyRow listening;
+
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		if (listening != null) {
+			int key = event.key();
+			if (dev.vadyanik.smartshots.config.Hotkey.Combo.isModifier(key)) {
+				return true; // wait for the real key
+			}
+			if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+				listening = null;
+			} else if (key == com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE) {
+				listening.binding.clear();
+				listening = null;
+			} else {
+				listening.binding.set(dev.vadyanik.smartshots.config.Hotkey.Combo.of(event));
+				listening = null;
+			}
+			SmartShotsConfig.save();
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+
+	@Override
+	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
+			for (Row r : rows) {
+				if (r.widget instanceof KeyRow k && k.visible && k.isMouseOver(event.x(), event.y())) {
+					k.binding.reset();
+					listening = null;
+					SmartShotsConfig.save();
+					net.minecraft.client.gui.components.Button.playButtonClickSound(minecraft.getSoundManager());
+					return true;
+				}
+			}
+		}
+		if (listening != null && !(listening.isMouseOver(event.x(), event.y()))) {
+			listening = null;
+		}
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	/** Something a key row edits: a mod hotkey or an in-game key mapping. */
+	private interface Binding {
+		Component label();
+
+		String display();
+
+		boolean isDefault();
+
+		void reset();
+
+		void clear();
+
+		void set(dev.vadyanik.smartshots.config.Hotkey.Combo combo);
+
+		/** Names of the other bindings on the same key, or empty. */
+		List<String> clashes();
+	}
+
+	private record HotkeyBinding(dev.vadyanik.smartshots.config.Hotkey h) implements Binding {
+		public Component label() {
+			return h.label();
+		}
+
+		public String display() {
+			return h.combo().display();
+		}
+
+		public boolean isDefault() {
+			return h.combo().equals(h.def);
+		}
+
+		public void reset() {
+			h.set(h.def);
+		}
+
+		public void clear() {
+			h.set(dev.vadyanik.smartshots.config.Hotkey.Combo.NONE);
+		}
+
+		public void set(dev.vadyanik.smartshots.config.Hotkey.Combo combo) {
+			h.set(combo);
+		}
+
+		public List<String> clashes() {
+			return h.clashes().stream().map(o -> o.label().getString()).toList();
+		}
+	}
+
+	/** In-game keys are vanilla key mappings: one key, no modifiers; also shown in Controls. */
+	private record MappingBinding(net.minecraft.client.KeyMapping km) implements Binding {
+		public Component label() {
+			if (km == Minecraft.getInstance().options.keyScreenshot) {
+				return Component.translatable("smartshots.hotkeys.vanilla_screenshot");
+			}
+			return Component.translatable(km.getName());
+		}
+
+		public String display() {
+			return km.isUnbound() ? Component.translatable("smartshots.hotkey.none").getString() : km.getTranslatedKeyMessage().getString();
+		}
+
+		public boolean isDefault() {
+			return km.isDefault();
+		}
+
+		private void apply(com.mojang.blaze3d.platform.InputConstants.Key key) {
+			Minecraft mc = Minecraft.getInstance();
+			km.setKey(key);
+			net.minecraft.client.KeyMapping.resetMapping();
+			mc.options.save();
+		}
+
+		public void reset() {
+			apply(km.getDefaultKey());
+		}
+
+		public void clear() {
+			apply(com.mojang.blaze3d.platform.InputConstants.UNKNOWN);
+		}
+
+		public void set(dev.vadyanik.smartshots.config.Hotkey.Combo combo) {
+			apply(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(combo.key()));
+		}
+
+		public List<String> clashes() {
+			List<String> out = new ArrayList<>();
+			if (km.isUnbound()) {
+				return out;
+			}
+			for (net.minecraft.client.KeyMapping o : Minecraft.getInstance().options.keyMappings) {
+				if (o != km && o.same(km)) {
+					out.add(Component.translatable(o.getName()).getString());
+				}
+			}
+			return out;
+		}
+	}
+
+	/** Label on the left, the key in a chip on the right. Click: press a new key. */
+	private static final class KeyRow extends net.minecraft.client.gui.components.Button {
+		private static final int CHIP_W = 110;
+		private final SettingsScreen screen;
+		final Binding binding;
+
+		KeyRow(int x, int w, SettingsScreen screen, Binding binding) {
+			super(x, 0, w, 20, binding.label(), b -> {
+			}, DEFAULT_NARRATION);
+			this.screen = screen;
+			this.binding = binding;
+		}
+
+		@Override
+		public void onPress(net.minecraft.client.input.InputWithModifiers input) {
+			screen.listening = screen.listening == this ? null : this;
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+			var font = Minecraft.getInstance().font;
+			int x = getX();
+			int y = getY();
+			boolean hover = isHovered();
+			if (hover) {
+				Ui.rect(g, x, y, getWidth(), getHeight(), Theme.HOVER);
+			}
+			int chipX = x + getWidth() - 8 - CHIP_W;
+			g.text(font, Ui.ellipsize(font, binding.label().getString(), chipX - x - 16), x + 8, y + 6, Theme.TEXT, false);
+			boolean wait = screen.listening == this;
+			List<String> clashes = binding.clashes();
+			String text = wait ? Component.translatable("smartshots.hotkey.press").getString() : binding.display();
+			int color = wait ? Theme.ACCENT : !clashes.isEmpty() ? Theme.DANGER : binding.isDefault() ? Theme.TEXT_DIM : Theme.TEXT;
+			Ui.rect(g, chipX, y + 3, CHIP_W, 14, wait ? Theme.alpha(Theme.ACCENT, 0.18f) : Theme.SURFACE_2);
+			if (wait || !clashes.isEmpty()) {
+				Ui.border(g, chipX, y + 3, CHIP_W, 14, wait ? Theme.ACCENT : Theme.DANGER);
+			}
+			text = Ui.ellipsize(font, text, CHIP_W - 8);
+			g.text(font, text, chipX + (CHIP_W - font.width(text)) / 2, y + 6, color, false);
+			if (!binding.isDefault() && !wait) {
+				g.text(font, "*", chipX - 8, y + 6, Theme.TEXT_FAINT, false);
+			}
+			if (hover && !clashes.isEmpty()) {
+				g.setTooltipForNextFrame(font, Component.translatable("smartshots.hotkey.clash", String.join(", ", clashes)), mouseX, mouseY);
+			}
+		}
+	}
+
+	/** Hint text plus a "reset all" pill. */
+	private static final class ResetKeysRow extends net.minecraft.client.gui.components.Button {
+		ResetKeysRow(int x, int w, SettingsScreen screen) {
+			super(x, 0, w, 30, Component.translatable("smartshots.hotkeys.reset_all"), b -> {
+				SmartShotsConfig.get().hotkeys.clear();
+				Minecraft mc = Minecraft.getInstance();
+				for (net.minecraft.client.KeyMapping km : new net.minecraft.client.KeyMapping[]{
+					dev.vadyanik.smartshots.SmartShots.openGalleryKey, dev.vadyanik.smartshots.SmartShots.panoramaKey,
+					dev.vadyanik.smartshots.SmartShots.toggleAutoKey, dev.vadyanik.smartshots.SmartShots.copyLastKey,
+					dev.vadyanik.smartshots.SmartShots.shareLastKey}) {
+					km.setKey(km.getDefaultKey());
+				}
+				net.minecraft.client.KeyMapping.resetMapping();
+				mc.options.save();
+				SmartShotsConfig.save();
+				screen.listening = null;
+			}, DEFAULT_NARRATION);
+			setHeight(Ui.rowHeight(Minecraft.getInstance().font, hint(), w - 140));
+		}
+
+		private static String hint() {
+			return Component.translatable("smartshots.hotkeys.hint").getString();
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+			var font = Minecraft.getInstance().font;
+			int x = getX();
+			int y = getY();
+			Ui.rowText(g, font, getMessage().getString(), hint(), Theme.TEXT_FAINT, x + 8, y, getWidth() - 140);
+			String label = getMessage().getString();
+			int pw = font.width(label) + 16;
+			int px = x + getWidth() - 8 - pw;
+			int py = y + (getHeight() - 16) / 2;
+			Ui.rect(g, px, py, pw, 16, isHovered() ? Theme.SURFACE_3 : Theme.SURFACE_2);
+			g.text(font, label, px + 8, py + 4, Theme.TEXT, false);
+		}
 	}
 
 	/** "Archive now" row: status line on the left, a button-like pill on the right; the whole row is clickable. */

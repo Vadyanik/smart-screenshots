@@ -139,7 +139,21 @@ public final class PlayerMeet {
 			CaptureService.captureMeeting(mc, fresh);
 			SeenPlayers.add(fresh);
 		} else {
-			CaptureService.captureFan(mc, met);
+			// Fans and players under the median are different shot types (and gallery filters).
+			Map<UUID, String> fans = new LinkedHashMap<>();
+			Map<UUID, String> low = new LinkedHashMap<>();
+			for (Map.Entry<UUID, String> e : met.entrySet()) {
+				if (FanList.due(e.getValue())) {
+					fans.put(e.getKey(), e.getValue());
+				} else if (dev.vadyanik.smartshots.storage.PlayerShotCounts.due(e.getValue())) {
+					low.put(e.getKey(), e.getValue());
+				}
+			}
+			if (!fans.isEmpty()) {
+				CaptureService.captureFan(mc, fans, low);
+			} else {
+				CaptureService.captureBalance(mc, low.isEmpty() ? met : low);
+			}
 		}
 		FanList.mark(met);
 		if (fresh.isEmpty()) {

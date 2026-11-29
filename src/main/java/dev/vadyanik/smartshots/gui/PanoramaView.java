@@ -63,6 +63,8 @@ final class PanoramaView {
 	private long lastInteract;
 	/** Mini map rect from the last draw {x, y, w, h}; null when not drawn. */
 	private int[] miniRect;
+	/** Compass pill rect (click: original view). */
+	private int[] compassRect;
 
 	PanoramaView(Path file, ShotMeta meta) {
 		this.file = file;
@@ -187,6 +189,11 @@ final class PanoramaView {
 		return true;
 	}
 
+	boolean clickCompass(double mx, double my) {
+		int[] r = compassRect;
+		return r != null && mx >= r[0] && my >= r[1] && mx < r[0] + r[2] && my < r[1] + r[3];
+	}
+
 	boolean overMini(double mx, double my) {
 		int[] r = miniRect;
 		return r != null && mx >= r[0] && my >= r[1] && mx < r[0] + r[2] && my < r[1] + r[3];
@@ -233,6 +240,9 @@ final class PanoramaView {
 		g.blit(viewTex.getTextureView(), Textures.sampler(), x, y, x + w, y + h, 0, 1, 0, 1);
 
 		drawCompass(g, font, x, y, w);
+		if (clickCompass(mouseX, mouseY)) {
+			g.setTooltipForNextFrame(font, Component.translatable("smartshots.pano.compass.tooltip"), mouseX, mouseY);
+		}
 		drawMini(g, s, x, y, w, h, mouseX, mouseY);
 	}
 
@@ -244,6 +254,7 @@ final class PanoramaView {
 			+ Component.translatable("smartshots.pano.fov", Math.round(fov)).getString();
 		int tw = font.width(text) + 12;
 		int px = x + (w - tw) / 2;
+		compassRect = new int[]{px, y + 6, tw, 14};
 		Ui.rect(g, px, y + 6, tw, 14, 0xB0000000);
 		g.text(font, text, px + 6, y + 9, Theme.TEXT, false);
 	}

@@ -410,20 +410,17 @@ public class PlayerProfileScreen extends Screen {
 		if (!data.sightings.isEmpty()) {
 			Component label = Component.translatable("smartshots.profile.in_gallery");
 			int bw = font.width(label) + 34;
-			addRenderableWidget(new FlatButton(sx - 6 - bw, 6, bw, 20, label, Ui.ALL, FlatButton.Style.FILLED, true, b -> {
-				minecraft.gui.setScreen(gallery);
-				gallery.searchFor(Highlights.query(ShotMask.PLAYER + data.nick) + " ");
-			}));
+			FlatButton shotsBtn = addRenderableWidget(new FlatButton(sx - 6 - bw, 6, bw, 20, label, Ui.ALL, FlatButton.Style.FILLED, true, b -> showShots()));
+			shotsBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+				dev.vadyanik.smartshots.config.Hotkey.PROFILE_SHOTS.tooltip(label)));
 		}
 
 		if (!data.nick.isBlank()) {
 			int fx = sx - 6 - (data.sightings.isEmpty() ? 0 : font.width(Component.translatable("smartshots.profile.in_gallery")) + 34 + 4) - 20;
 			boolean fan = dev.vadyanik.smartshots.storage.FanList.isFan(data.nick);
 			FlatButton fanBtn = FlatButton.icon(fx, 6, fan ? Ui.STAR : Ui.STAR_EMPTY,
-				Component.translatable(fan ? "smartshots.profile.fan.remove" : "smartshots.profile.fan"), b -> {
-					dev.vadyanik.smartshots.storage.FanList.toggle(data.nick);
-					rebuildWidgets();
-				});
+				dev.vadyanik.smartshots.config.Hotkey.PROFILE_FAN.tooltip(fan ? "smartshots.profile.fan.remove" : "smartshots.profile.fan"),
+				b -> toggleFan());
 			fanBtn.setSelected(fan);
 			addRenderableWidget(fanBtn);
 		}
@@ -434,6 +431,22 @@ public class PlayerProfileScreen extends Screen {
 		skinWidget.setPosition((leftW - skinW) / 2, height - 18 - skinH);
 		addRenderableWidget(skinWidget);
 		scroll = Mth.clamp(scroll, 0, maxScroll());
+	}
+
+	private void showShots() {
+		if (data.sightings.isEmpty()) {
+			return;
+		}
+		minecraft.gui.setScreen(gallery);
+		gallery.searchFor(Highlights.query(ShotMask.PLAYER + data.nick) + " ");
+	}
+
+	private void toggleFan() {
+		if (data.nick.isBlank()) {
+			return;
+		}
+		dev.vadyanik.smartshots.storage.FanList.toggle(data.nick);
+		rebuildWidgets();
 	}
 
 	private void open(String newNick) {
@@ -448,6 +461,15 @@ public class PlayerProfileScreen extends Screen {
 	public boolean keyPressed(KeyEvent event) {
 		if (search.isFocused() && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
 			open(search.getValue());
+			return true;
+		}
+		boolean typing = search.isFocused() && !event.hasControlDownWithQuirk() && !event.hasAltDown();
+		if (!typing && dev.vadyanik.smartshots.config.Hotkey.PROFILE_FAN.matches(event)) {
+			toggleFan();
+			return true;
+		}
+		if (!typing && dev.vadyanik.smartshots.config.Hotkey.PROFILE_SHOTS.matches(event)) {
+			showShots();
 			return true;
 		}
 		return super.keyPressed(event);

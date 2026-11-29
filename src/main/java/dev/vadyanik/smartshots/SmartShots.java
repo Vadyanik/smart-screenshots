@@ -47,6 +47,7 @@ public class SmartShots implements ClientModInitializer {
 		panoramaKey = KeyMappingHelper.registerKeyMapping(
 			new KeyMapping("key.smartshots.panorama", InputConstants.KEY_F7, CATEGORY));
 
+		dev.vadyanik.smartshots.gui.PauseButtons.register();
 		ClientTickEvents.END_CLIENT_TICK.register(SmartShots::onTick);
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register(
 			(message, overlay) -> {

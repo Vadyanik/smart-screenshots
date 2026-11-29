@@ -64,6 +64,12 @@ public final class SmartShotsConfig {
 	/** Width of a panorama image; the height is half of it. One of {@code Panorama.WIDTHS}. */
 	public int panoramaWidth = 4096;
 
+	/** Rebound keys of the mod's screens, see {@link Hotkey} (missing = default). */
+	public java.util.Map<String, String> hotkeys = new java.util.LinkedHashMap<>();
+
+	/** Old balance shots (saved as "fan" before 1.20) were moved to their own type. */
+	public boolean balanceMigrated = false;
+
 	/** Record visible blocks / entities / players for search. */
 	public boolean sceneAnalysis = true;
 
@@ -208,6 +214,9 @@ public final class SmartShotsConfig {
 		}
 		if (meetBuiltinOff == null) {
 			meetBuiltinOff = new java.util.ArrayList<>();
+		}
+		if (hotkeys == null) {
+			hotkeys = new java.util.LinkedHashMap<>();
 		}
 		if (panoramaAuto == null) {
 			panoramaAuto = PanoramaAuto.OFF;

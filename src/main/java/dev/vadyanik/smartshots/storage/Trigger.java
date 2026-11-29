@@ -10,6 +10,8 @@ public enum Trigger {
 	NEW_PLAYER("new_player", 0xFFE879C9),
 	/** A fan-list player in view again (see storage.FanList). */
 	FAN("fan", 0xFFFF9F43),
+	/** A known player who is on fewer shots than the median (see storage.PlayerShotCounts). */
+	BALANCE("balance", 0xFF4FD1C5),
 	UNKNOWN("unknown", 0xFF9A9A9A);
 
 	public final String id;

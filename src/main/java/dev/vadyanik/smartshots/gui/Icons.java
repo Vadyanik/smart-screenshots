@@ -30,6 +30,7 @@ public final class Icons {
 	public static final Identifier EXPAND_RIGHT = SmartShots.id("expand_right");
 	public static final Identifier EXPAND_DOWN = SmartShots.id("expand_down");
 	public static final Identifier HERE = SmartShots.id("here");
+	public static final Identifier GLOBE = SmartShots.id("globe");
 
 	private Icons() {
 	}

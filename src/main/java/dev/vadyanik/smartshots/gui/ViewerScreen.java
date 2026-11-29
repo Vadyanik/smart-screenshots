@@ -2,6 +2,7 @@ package dev.vadyanik.smartshots.gui;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.vadyanik.smartshots.config.Hotkey;
 import dev.vadyanik.smartshots.gui.ui.FlatButton;
 import dev.vadyanik.smartshots.gui.ui.Theme;
 import dev.vadyanik.smartshots.gui.ui.Ui;
@@ -52,6 +53,8 @@ public class ViewerScreen extends Screen {
 	/** Panoramas open as a sphere you can look around in; off = the flat equirectangular image. */
 	private static boolean sphere = true;
 	private PanoramaView pano;
+	/** The "150 %" pill {x, y, w, h} (click resets the zoom), null when not shown. */
+	private int @Nullable [] zoomPill;
 	/** The panorama view is being saved (no second click meanwhile). */
 	private boolean savingView;
 
@@ -122,44 +125,44 @@ public class ViewerScreen extends Screen {
 		addRenderableWidget(new FlatButton(8, 6, 20, 20, Component.translatable("smartshots.viewer.back"), Ui.ARROW_LEFT,
 			FlatButton.Style.GHOST, false, b -> onClose()));
 		int x = width - 8 - 20;
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.INFO, Component.translatable("smartshots.viewer.info"), b -> {
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.INFO, Hotkey.VIEWER_INFO.tooltip("smartshots.viewer.info"), b -> {
 			showInfo = !showInfo;
 			rebuildWidgets();
 		}).setSelected(showInfo));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.TRASH, Component.translatable("smartshots.viewer.delete"), b -> confirmDelete()));
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.TRASH, Hotkey.VIEWER_DELETE.tooltip("smartshots.viewer.delete"), b -> confirmDelete()));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.FOLDER, Component.translatable("smartshots.viewer.open_folder"),
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.FOLDER, Hotkey.VIEWER_FOLDER.tooltip("smartshots.viewer.open_folder"),
 			b -> Blaze3D.openPath(shot().file.getParent())));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.OPEN, Component.translatable("smartshots.viewer.open_file"), b -> Blaze3D.openPath(shot().file)));
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.OPEN, Hotkey.VIEWER_OPEN.tooltip("smartshots.viewer.open_file"), b -> Blaze3D.openPath(shot().file)));
 		x -= 22;
-		copyButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.COPY, Component.translatable("smartshots.viewer.copy"), b -> copyImage()));
+		copyButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.COPY, Hotkey.VIEWER_COPY.tooltip("smartshots.viewer.copy"), b -> copyImage()));
 		x -= 22;
-		shareButton = addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.SHARE, Component.translatable("smartshots.viewer.share"), b -> share()));
+		shareButton = addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.SHARE, Hotkey.VIEWER_SHARE.tooltip("smartshots.viewer.share"), b -> share()));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.CLOCK, Component.translatable("smartshots.viewer.compare"), b -> openCompare()));
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.CLOCK, Hotkey.VIEWER_COMPARE.tooltip("smartshots.viewer.compare"), b -> openCompare()));
 		x -= 22;
-		addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.EDIT, Component.translatable("smartshots.viewer.edit"), b -> openEditor()));
+		addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.EDIT, Hotkey.VIEWER_EDIT.tooltip("smartshots.viewer.edit"), b -> openEditor()));
 		x -= 22;
 		if (XaeroBridge.worldMapLoaded()) {
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.MAP, Component.translatable("smartshots.viewer.map"), b -> openMap()));
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.MAP, Hotkey.VIEWER_MAP.tooltip("smartshots.viewer.map"), b -> openMap()));
 			x -= 22;
 		}
 		if (XaeroBridge.minimapLoaded()) {
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.WAYPOINT, Component.translatable("smartshots.viewer.waypoint"), b -> addWaypoint()));
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.WAYPOINT, Hotkey.VIEWER_WAYPOINT.tooltip("smartshots.viewer.waypoint"), b -> addWaypoint()));
 			x -= 22;
 		}
-		addRenderableWidget(FlatButton.icon(x, 6, Ui.NOTE, Component.translatable("smartshots.viewer.note"),
+		addRenderableWidget(FlatButton.icon(x, 6, Ui.NOTE, Hotkey.VIEWER_NOTE.tooltip("smartshots.viewer.note"),
 			b -> openNote()));
 		x -= 22;
-		favButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.STAR_EMPTY, Component.translatable("smartshots.viewer.favorite"), b -> toggleFavorite()));
+		favButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.STAR_EMPTY, Hotkey.VIEWER_FAVORITE.tooltip("smartshots.viewer.favorite"), b -> toggleFavorite()));
 		if (isPano()) {
 			x -= 22;
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.VIEWFINDER, Component.translatable("smartshots.viewer.save_view"),
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.VIEWFINDER, Hotkey.VIEWER_SAVE_VIEW.tooltip("smartshots.viewer.save_view"),
 				b -> saveView(minecraft.hasShiftDown())));
 			x -= 22;
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.PANORAMA, Component.translatable("smartshots.viewer.sphere"),
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.PANORAMA, Hotkey.VIEWER_SPHERE.tooltip("smartshots.viewer.sphere"),
 				b -> toggleSphere()).setSelected(sphere));
 		}
 		updateFavButton();
@@ -673,8 +676,13 @@ public class ViewerScreen extends Screen {
 				}
 			}
 			g.disableScissor();
+			zoomPill = null;
 			if (zoom != 1) {
 				String z = Math.round(zoom * 100) + "%";
+				zoomPill = new int[]{r[4] + 6, r[5] + r[7] - 20, font.width(z) + 10, 14};
+				if (mouseX >= zoomPill[0] && mouseX < zoomPill[0] + zoomPill[2] && mouseY >= zoomPill[1] && mouseY < zoomPill[1] + zoomPill[3]) {
+					g.setTooltipForNextFrame(font, Component.translatable("smartshots.viewer.zoom_reset"), mouseX, mouseY);
+				}
 				Ui.rect(g, r[4] + 6, r[5] + r[7] - 20, font.width(z) + 10, 14, 0xC0000000);
 				g.text(font, z, r[4] + 11, r[5] + r[7] - 17, Theme.TEXT, false);
 			}
@@ -1191,8 +1199,19 @@ public class ViewerScreen extends Screen {
 			return true;
 		}
 		PanoramaView pv = pano();
+		if (pv == null && zoomPill != null && button == InputConstants.MOUSE_BUTTON_LEFT && zoom != 1
+			&& mx >= zoomPill[0] && mx < zoomPill[0] + zoomPill[2] && my >= zoomPill[1] && my < zoomPill[1] + zoomPill[3]) {
+			Button.playButtonClickSound(minecraft.getSoundManager());
+			resetView();
+			return true;
+		}
 		if (pv != null && my > TOP_H && mx < areaW) {
 			if (button == InputConstants.MOUSE_BUTTON_LEFT && pv.clickMini(mx, my)) {
+				return true;
+			}
+			if (button == InputConstants.MOUSE_BUTTON_LEFT && pv.clickCompass(mx, my)) {
+				Button.playButtonClickSound(minecraft.getSoundManager());
+				pv.reset();
 				return true;
 			}
 			if (doubleClick && button == InputConstants.MOUSE_BUTTON_LEFT) {
@@ -1328,57 +1347,57 @@ public class ViewerScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		if (event.isLeft()) {
+		if (Hotkey.VIEWER_PREV.matches(event)) {
 			go(-1);
-			return true;
-		}
-		if (event.isRight()) {
+		} else if (Hotkey.VIEWER_NEXT.matches(event)) {
 			go(1);
-			return true;
-		}
-		int key = event.key();
-		if (event.isCopy()) {
+		} else if (Hotkey.VIEWER_COPY.matches(event)) {
 			copyImage();
-			return true;
-		}
-		if (key == InputConstants.KEY_DELETE) {
+		} else if (Hotkey.VIEWER_DELETE.matches(event)) {
 			confirmDelete();
-			return true;
-		}
-		if (key == InputConstants.KEY_F) {
+		} else if (Hotkey.VIEWER_FAVORITE.matches(event)) {
 			toggleFavorite();
-			return true;
-		}
-		if (key == InputConstants.KEY_E) {
+		} else if (Hotkey.VIEWER_EDIT.matches(event)) {
 			openEditor();
-			return true;
-		}
-		if (key == InputConstants.KEY_T) {
+		} else if (Hotkey.VIEWER_COMPARE.matches(event)) {
 			openCompare();
-			return true;
-		}
-		if (key == InputConstants.KEY_M) {
+		} else if (Hotkey.VIEWER_MAP.matches(event) && XaeroBridge.worldMapLoaded()) {
 			openMap();
-			return true;
-		}
-		if (key == InputConstants.KEY_U) {
+		} else if (Hotkey.VIEWER_WAYPOINT.matches(event) && XaeroBridge.minimapLoaded()) {
+			addWaypoint();
+		} else if (Hotkey.VIEWER_SHARE.matches(event)) {
 			share();
-			return true;
-		}
-		if (key == InputConstants.KEY_P && isPano()) {
+		} else if (Hotkey.VIEWER_NOTE.matches(event)) {
+			openNote();
+		} else if (Hotkey.VIEWER_OPEN.matches(event) && !shots.isEmpty()) {
+			Blaze3D.openPath(shot().file);
+		} else if (Hotkey.VIEWER_FOLDER.matches(event) && !shots.isEmpty()) {
+			Blaze3D.openPath(shot().file.getParent());
+		} else if (Hotkey.VIEWER_RESET.matches(event)) {
+			resetLook();
+		} else if (Hotkey.VIEWER_SPHERE.matches(event) && isPano()) {
 			toggleSphere();
-			return true;
-		}
-		if (key == InputConstants.KEY_S && isPano()) {
-			saveView(event.hasShiftDown());
-			return true;
-		}
-		if (key == InputConstants.KEY_I) {
+		} else if (Hotkey.VIEWER_SAVE_VIEW.matches(event) && isPano()) {
+			saveView(false);
+		} else if (Hotkey.VIEWER_CONVERT.matches(event) && isPano()) {
+			saveView(true);
+		} else if (Hotkey.VIEWER_INFO.matches(event)) {
 			showInfo = !showInfo;
 			rebuildWidgets();
-			return true;
+		} else {
+			return super.keyPressed(event);
 		}
-		return super.keyPressed(event);
+		return true;
+	}
+
+	/** Zoom back to 100 %, or a panorama back to the view the player had. */
+	private void resetLook() {
+		PanoramaView pv = pano();
+		if (pv != null) {
+			pv.reset();
+		} else {
+			resetView();
+		}
 	}
 
 	@Override

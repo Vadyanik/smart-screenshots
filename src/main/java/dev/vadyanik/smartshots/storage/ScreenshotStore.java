@@ -164,6 +164,7 @@ public final class ScreenshotStore {
 			case ADVANCEMENT -> "_advancement";
 			case NEW_PLAYER -> "_player";
 			case FAN -> "_fan";
+			case BALANCE -> "_balance";
 			default -> "";
 		};
 		if (meta.panorama != null) {

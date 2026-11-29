@@ -111,6 +111,22 @@ icon("camera", [
     "WWWWWWWWWWWWWW",
 ])
 
+icon("globe", [
+    "....NNNNN....",
+    "..NNbBbBbNN..",
+    ".NBBbBBBbBBN.",
+    ".NbbbbbbbbbN.",
+    "NBBbBBBBBbBBN",
+    "NBbBBBBBBBbBN",
+    "NbbbbbbbbbbbN",
+    "NBbBBBBBBBbBN",
+    "NBBbBBBBBbBBN",
+    ".NbbbbbbbbbN.",
+    ".NBBbBBBbBBN.",
+    "..NNbBbBbNN..",
+    "....NNNNN....",
+])
+
 icon("folder", [
     ".fffff........",
     "fFFFFFf.......",
