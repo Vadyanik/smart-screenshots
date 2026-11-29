@@ -70,6 +70,13 @@ public class SettingsScreen extends Screen {
 		y = add(toggle("auto_hide_hud", () -> c.autoHideHud, v -> c.autoHideHud = v), y);
 		y = add(toggle("auto_skip_idle", () -> c.autoSkipIdle, v -> c.autoSkipIdle = v), y);
 
+		y = section(y, "smartshots.settings.section.panorama");
+		y = add(new ChoiceRow<>(colX, colW, "panorama_auto", SmartShotsConfig.PanoramaAuto.values(),
+			() -> c.panoramaAuto, v -> c.panoramaAuto = v), y);
+		y = add(toggle("panorama_manual", () -> c.panoramaManual, v -> c.panoramaManual = v), y);
+		y = add(choiceSlider("panorama_width", dev.vadyanik.smartshots.storage.Panorama.WIDTHS, c.panoramaWidth,
+			w -> w + " × " + w / 2, v -> c.panoramaWidth = v), y);
+
 		y = section(y, "smartshots.settings.section.advancements");
 		y = add(toggle("advancement", () -> c.advancementEnabled, v -> c.advancementEnabled = v), y);
 		y = add(new FlatSlider(colX, 0, colW, Component.translatable("smartshots.settings.adv_delay_label"),

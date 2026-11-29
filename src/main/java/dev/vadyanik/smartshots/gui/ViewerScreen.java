@@ -10,6 +10,7 @@ import dev.vadyanik.smartshots.integration.XaeroBridge;
 import dev.vadyanik.smartshots.share.ShareService;
 import dev.vadyanik.smartshots.storage.EditOp;
 import dev.vadyanik.smartshots.storage.Library;
+import dev.vadyanik.smartshots.storage.Panorama;
 import dev.vadyanik.smartshots.storage.ScreenshotStore;
 import dev.vadyanik.smartshots.storage.ShotMask;
 import dev.vadyanik.smartshots.storage.ShotMeta;
@@ -48,6 +49,11 @@ public class ViewerScreen extends Screen {
 	private static final long PICK_DELAY_MS = 260;
 	private static final double DRAG_SLOP = 3;
 	private static boolean showInfo = true;
+	/** Panoramas open as a sphere you can look around in; off = the flat equirectangular image. */
+	private static boolean sphere = true;
+	private PanoramaView pano;
+	/** The panorama view is being saved (no second click meanwhile). */
+	private boolean savingView;
 
 	private final GalleryScreen gallery;
 	private final List<Library.Shot> shots;
@@ -148,7 +154,167 @@ public class ViewerScreen extends Screen {
 			b -> openNote()));
 		x -= 22;
 		favButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.STAR_EMPTY, Component.translatable("smartshots.viewer.favorite"), b -> toggleFavorite()));
+		if (isPano()) {
+			x -= 22;
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.VIEWFINDER, Component.translatable("smartshots.viewer.save_view"),
+				b -> saveView(minecraft.hasShiftDown())));
+			x -= 22;
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.PANORAMA, Component.translatable("smartshots.viewer.sphere"),
+				b -> toggleSphere()).setSelected(sphere));
+		}
 		updateFavButton();
+	}
+
+	// ------------------------------------------------------------------ panoramas
+
+	private boolean isPano() {
+		return !shots.isEmpty() && Panorama.is(shot().meta);
+	}
+
+	/** The look-around view of the current shot, or null when it isn't a panorama or the flat view is on. */
+	private PanoramaView pano() {
+		if (!sphere || !isPano()) {
+			releasePano();
+			return null;
+		}
+		if (pano == null || !pano.file().equals(shot().file)) {
+			releasePano();
+			pano = new PanoramaView(shot().file, shot().meta);
+		}
+		return pano;
+	}
+
+	private void releasePano() {
+		if (pano != null) {
+			pano.release();
+			pano = null;
+		}
+	}
+
+	/** Points the sphere view (panoramas only): yaw/pitch relative to the capture direction, vertical FOV. */
+	public void panoramaLook(double yaw, double pitch, double fov) {
+		PanoramaView pv = pano();
+		if (pv != null) {
+			pv.look(yaw, pitch);
+			pv.fov = Mth.clamp(fov, Panorama.MIN_FOV, Panorama.MAX_FOV);
+		}
+	}
+
+	private void toggleSphere() {
+		sphere = !sphere;
+		resetView();
+		rebuildWidgets();
+	}
+
+	private void status(Component msg, boolean ok) {
+		shareStatus = msg;
+		shareOk = ok;
+		shareAt = System.currentTimeMillis();
+	}
+
+	/**
+	 * Saves what the sphere view shows as a normal shot next to the panorama. With
+	 * {@code replace} (Shift) the panorama is deleted afterwards, after a confirmation.
+	 */
+	public void saveView(boolean replace) {
+		if (!isPano() || savingView) {
+			return;
+		}
+		PanoramaView pv = pano();
+		if (pv == null) {
+			// Flat view: switch to the sphere first, so the user sees what gets saved.
+			sphere = true;
+			rebuildWidgets();
+			status(Component.translatable("smartshots.pano.pick_view"), true);
+			return;
+		}
+		if (!pv.ready()) {
+			status(Component.translatable("smartshots.gallery.loading"), false);
+			return;
+		}
+		if (replace) {
+			minecraft.gui.setScreen(new ConvertPanoramaScreen(this, shot(), () -> {
+				minecraft.gui.setScreen(this);
+				writeView(pv, true);
+			}));
+			return;
+		}
+		writeView(pv, false);
+	}
+
+	private void writeView(PanoramaView pv, boolean replace) {
+		Object[] p = pv.pixels();
+		if (p == null) {
+			return;
+		}
+		Library.Shot src = shot();
+		int[] px = (int[]) p[0];
+		int sw = (int) p[1];
+		int sh = (int) p[2];
+		double yaw = pv.yaw;
+		double pitch = pv.pitch;
+		double fov = pv.fov;
+		int[] size = Panorama.viewSize(src.meta, sh, fov);
+		ShotMeta meta = Panorama.viewMeta(src.meta, yaw, pitch, fov, size[0] / (double) size[1]);
+		if (replace) {
+			meta.favorite = src.meta.favorite;
+		}
+		savingView = true;
+		status(Component.translatable("smartshots.pano.saving"), true);
+		java.util.concurrent.CompletableFuture
+			.supplyAsync(() -> Panorama.view(px, sw, sh, yaw, pitch, fov, size[0], size[1]))
+			.whenComplete((out, error) -> {
+				if (error != null) {
+					dev.vadyanik.smartshots.SmartShots.LOGGER.warn("Couldn't render the panorama view", error);
+					minecraft.execute(() -> onViewSaved(src, null, meta, replace));
+					return;
+				}
+				ScreenshotStore.saveDerived(src.file, out, size[0], size[1], meta,
+					file -> minecraft.execute(() -> onViewSaved(src, file, meta, replace)));
+			});
+	}
+
+	private void onViewSaved(Library.Shot src, java.nio.file.@Nullable Path file, ShotMeta meta, boolean replace) {
+		savingView = false;
+		if (file == null) {
+			status(Component.translatable("smartshots.pano.save_failed"), false);
+			return;
+		}
+		GalleryScreen.markDirty();
+		Library lib = GalleryScreen.library;
+		Library.Shot added = lib != null ? lib.add(file, meta, src.location) : null;
+		int at = shots.indexOf(src);
+		if (replace) {
+			Textures.forget(src.file);
+			ScreenshotStore.delete(src.file, () -> {
+				GalleryScreen.markDirty();
+				if (lib != null) {
+					lib.shots.remove(src);
+					src.location.shots.remove(src);
+				}
+			});
+			if (at >= 0) {
+				if (added != null) {
+					shots.set(at, added);
+					index = at;
+				} else {
+					shots.remove(at);
+					index = Math.min(index, Math.max(0, shots.size() - 1));
+				}
+			}
+			if (shots.isEmpty()) {
+				onClose();
+				return;
+			}
+			resetView();
+			rebuildWidgets();
+			status(Component.translatable("smartshots.pano.converted"), true);
+			return;
+		}
+		if (added != null && at >= 0) {
+			shots.add(at + 1, added);
+		}
+		status(Component.translatable("smartshots.pano.saved", file.getFileName().toString()), true);
 	}
 
 	/** Puts the shot (with its baked highlights, as on disk) on the system clipboard. */
@@ -173,6 +339,9 @@ public class ViewerScreen extends Screen {
 		}
 		for (Library.Shot o : lib.shots) {
 			ShotMeta om = o.meta;
+			if (Panorama.is(om)) {
+				continue;
+			}
 			if (o != shot() && (o.location != shot().location || !m.dimension.equals(om.dimension))) {
 				continue;
 			}
@@ -192,6 +361,10 @@ public class ViewerScreen extends Screen {
 		if (shots.isEmpty()) {
 			return;
 		}
+		if (isPano()) {
+			status(Component.translatable("smartshots.pano.no_compare"), false);
+			return;
+		}
 		List<Library.Shot> similar = similarShots();
 		if (similar.size() < 2) {
 			shareStatus = Component.translatable("smartshots.viewer.compare.none");
@@ -203,6 +376,10 @@ public class ViewerScreen extends Screen {
 	}
 
 	public void openEditor() {
+		if (isPano()) {
+			status(Component.translatable("smartshots.pano.no_edit"), false);
+			return;
+		}
 		if (!shots.isEmpty()) {
 			minecraft.gui.setScreen(new EditorScreen(this, shot()));
 		}
@@ -331,7 +508,11 @@ public class ViewerScreen extends Screen {
 		if (shots.isEmpty()) {
 			return;
 		}
+		boolean wasPano = isPano();
 		index = Math.floorMod(index + delta, shots.size());
+		if (wasPano != isPano()) {
+			rebuildWidgets();
+		}
 		resetView();
 		pendingPick = null;
 		updateFavButton();
@@ -346,12 +527,14 @@ public class ViewerScreen extends Screen {
 
 	@Override
 	public void onClose() {
+		releasePano();
 		Highlights.releaseAll();
 		gallery.refreshAfterEdit();
 		minecraft.gui.setScreen(returnTo != null ? returnTo : gallery);
 	}
 
 	private void search(String query) {
+		releasePano();
 		Highlights.releaseAll();
 		gallery.searchFor(query + " ");
 		minecraft.gui.setScreen(gallery);
@@ -449,9 +632,34 @@ public class ViewerScreen extends Screen {
 		// Image (hi-res when ready, the thumbnail meanwhile). The full image is the pristine one with
 		// the edits drawn in; outlines are separate overlays so toggling is instant, and the crop
 		// is applied here (the scissor shows only the cropped part of the full image).
-		Textures.Tex img = currentTex();
 		int areaCx = (width - infoW) / 2;
-		if (img.ready()) {
+		PanoramaView pv = pano();
+		Textures.Tex img = pv != null ? null : currentTex();
+		if (pv != null) {
+			int ax = 10;
+			int ay = TOP_H + 4;
+			int aw = width - infoW - 20;
+			int ah = height - ay - 10;
+			if (pv.ready()) {
+				g.enableScissor(ax, ay, ax + aw, ay + ah);
+				pv.draw(g, font, ax, ay, aw, ah, mouseX, mouseY);
+				g.disableScissor();
+				String hint = Component.translatable("smartshots.pano.hint").getString();
+				if (font.width(hint) + 12 < aw - Mth.clamp(aw / 4, 96, 200) - 24) {
+					Ui.rect(g, ax + 6, ay + ah - 20, font.width(hint) + 10, 14, 0x90000000);
+					g.text(font, hint, ax + 11, ay + ah - 17, Theme.TEXT_DIM, false);
+				}
+			} else if (pv.failed()) {
+				g.centeredText(font, Component.translatable("smartshots.viewer.failed"), areaCx, height / 2, Theme.DANGER);
+			} else {
+				Textures.Tex thumb = Textures.thumb(s.file);
+				if (thumb.ready()) {
+					Textures.drawCover(g, thumb, ax, ay, aw, ah);
+					g.fill(ax, ay, ax + aw, ay + ah, 0x60000000);
+				}
+				g.centeredText(font, Component.translatable("smartshots.gallery.loading"), areaCx, height / 2, Theme.TEXT);
+			}
+		} else if (img.ready()) {
 			int[] r = imageRect(img);
 			int sx0 = Math.max(r[4], r[0]);
 			int sy0 = Math.max(r[5], r[1]);
@@ -982,6 +1190,23 @@ public class ViewerScreen extends Screen {
 			go(mx < 44 ? -1 : 1);
 			return true;
 		}
+		PanoramaView pv = pano();
+		if (pv != null && my > TOP_H && mx < areaW) {
+			if (button == InputConstants.MOUSE_BUTTON_LEFT && pv.clickMini(mx, my)) {
+				return true;
+			}
+			if (doubleClick && button == InputConstants.MOUSE_BUTTON_LEFT) {
+				pv.reset(); // back to what the player saw
+				return true;
+			}
+			pressOnImage = true;
+			pressButton = button;
+			pressX = mx;
+			pressY = my;
+			pressMoved = false;
+			dragging = button == InputConstants.MOUSE_BUTTON_LEFT;
+			return true;
+		}
 		if (doubleClick && button == InputConstants.MOUSE_BUTTON_LEFT) {
 			// The first click of the pair queued a pick: a double click zooms instead.
 			pendingPick = null;
@@ -1039,6 +1264,10 @@ public class ViewerScreen extends Screen {
 		if (pressOnImage && !pressMoved && Math.hypot(event.x() - pressX, event.y() - pressY) > DRAG_SLOP) {
 			pressMoved = true;
 		}
+		if (dragging && pano != null && sphere && isPano()) {
+			pano.drag(dx, dy, height - (TOP_H + 4) - 10);
+			return true;
+		}
 		if (dragging && zoom > 1) {
 			panX += dx;
 			panY += dy;
@@ -1053,6 +1282,11 @@ public class ViewerScreen extends Screen {
 		if (showInfo && x >= width - infoW) {
 			int viewH = height - TOP_H;
 			infoScroll = Mth.clamp(infoScroll - scrollY * 16, 0, Math.max(0, infoContentH - viewH));
+			return true;
+		}
+		PanoramaView pv = pano();
+		if (pv != null) {
+			pv.zoom(scrollY);
 			return true;
 		}
 		zoomAt(x, y, (float) (zoom * Math.pow(1.2, scrollY)));
@@ -1129,6 +1363,14 @@ public class ViewerScreen extends Screen {
 		}
 		if (key == InputConstants.KEY_U) {
 			share();
+			return true;
+		}
+		if (key == InputConstants.KEY_P && isPano()) {
+			toggleSphere();
+			return true;
+		}
+		if (key == InputConstants.KEY_S && isPano()) {
+			saveView(event.hasShiftDown());
 			return true;
 		}
 		if (key == InputConstants.KEY_I) {

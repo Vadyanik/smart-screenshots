@@ -94,6 +94,9 @@ public class ShotMeta {
 	public String shareHash;
 	public long shareExpires;
 
+	/** 360° panorama (equirectangular image, see {@link Panorama}); null on normal shots. */
+	public Panorama.Info panorama;
+
 	public boolean favorite;
 	public String note = "";
 

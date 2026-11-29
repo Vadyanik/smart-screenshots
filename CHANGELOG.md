@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.19.0+mc26.3
+- 360° panoramas. The panorama key (F7 by default) takes one: the world is rendered in all six directions
+  between two frames (no HUD, hand, bobbing or fire overlay) and stitched into a 2:1 equirectangular PNG
+  with Photo Sphere metadata, so Google Photos and 360° viewers show it as a sphere. Files end in `_360`.
+- Settings section "360° panoramas": automatic shots as panoramas (off / interval only / all automatic),
+  F2 takes panoramas, panorama size (2048 to 8192 wide).
+- Viewer: panoramas open as a sphere: drag to look around, wheel to zoom, double click for the view the
+  player had; compass with the world direction, mini map of the whole panorama (click to jump). P switches
+  to the flat image.
+- Panorama to normal shot: S (or the viewfinder button) saves the current view as a normal screenshot next
+  to the panorama, with only the players actually in that view; Shift+S replaces the panorama with it.
+- Scene analysis looks in all six directions, so a panorama is searchable by everything around you.
+  Search: `360` / `панорама`. Gallery tiles show a 360° badge and a normal view as the thumbnail.
+
 ## 1.18.0+mc26.3
 - Balance: known players you have fewer shots of than the median (counted over all screenshots of every
   instance, at least 2) get shot again when well in view. Own pause per player (default 10 minutes) and a

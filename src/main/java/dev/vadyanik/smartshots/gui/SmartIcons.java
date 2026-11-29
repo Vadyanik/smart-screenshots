@@ -11,6 +11,8 @@ public final class SmartIcons {
 	public static final Identifier REDO = ui("redo");
 	public static final Identifier MAP = ui("map");
 	public static final Identifier WAYPOINT = ui("waypoint");
+	public static final Identifier PANORAMA = ui("panorama");
+	public static final Identifier VIEWFINDER = ui("viewfinder");
 
 	private SmartIcons() {
 	}

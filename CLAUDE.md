@@ -17,7 +17,7 @@ get `+mc<minecraft_version>` appended (e.g. `smart-screenshots-1.1.0+mc26.3.jar`
 
 ## Build & deploy
 
-- Java 25 is needed: `JAVA_HOME=/nix/store/59hn3lxp64cgh3498l98bja99jcgn1q6-openjdk-25.0.5.0.3+1/lib/openjdk ./gradlew build`
+- Java 25 is needed: `JAVA_HOME=/nix/store/a50pz8nryi04kiz32hs35rx0zhfryqif-openjdk-25.0.5.0.3+1/lib/openjdk ./gradlew -Dorg.gradle.java.home=/nix/store/a50pz8nryi04kiz32hs35rx0zhfryqif-openjdk-25.0.5.0.3+1/lib/openjdk build`
 - Jar: `build/libs/smart-screenshots-<version>.jar` (not the `-sources` one).
 - Test instance: Prism Launcher instance `freeze`,
   `~/.local/share/PrismLauncher/instances/freeze/minecraft/mods/`. Remove the previous

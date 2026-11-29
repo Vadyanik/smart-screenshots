@@ -920,4 +920,28 @@ ui('waypoint', [
     '....W....',
 ])
 
+ui('panorama', [
+    '..WWWWW..',
+    '.W.W.W.W.',
+    'W..W.W..W',
+    'WWWWWWWWW',
+    'W..W.W..W',
+    'WWWWWWWWW',
+    'W..W.W..W',
+    '.W.W.W.W.',
+    '..WWWWW..',
+])
+
+ui('viewfinder', [
+    'WWW...WWW',
+    'W.......W',
+    'W.......W',
+    '...WWW...',
+    '...W.W...',
+    '...WWW...',
+    'W.......W',
+    'W.......W',
+    'WWW...WWW',
+])
+
 print("ok")

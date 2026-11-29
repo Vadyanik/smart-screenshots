@@ -28,6 +28,7 @@ public class SmartShots implements ClientModInitializer {
 	public static KeyMapping toggleAutoKey;
 	public static KeyMapping copyLastKey;
 	public static KeyMapping shareLastKey;
+	public static KeyMapping panoramaKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -42,6 +43,9 @@ public class SmartShots implements ClientModInitializer {
 
 		shareLastKey = KeyMappingHelper.registerKeyMapping(
 			new KeyMapping("key.smartshots.share_last", InputConstants.UNKNOWN.getValue(), CATEGORY));
+
+		panoramaKey = KeyMappingHelper.registerKeyMapping(
+			new KeyMapping("key.smartshots.panorama", InputConstants.KEY_F7, CATEGORY));
 
 		ClientTickEvents.END_CLIENT_TICK.register(SmartShots::onTick);
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register(
@@ -65,6 +69,11 @@ public class SmartShots implements ClientModInitializer {
 			cfg.autoEnabled = !cfg.autoEnabled;
 			SmartShotsConfig.save();
 			CaptureScheduler.notifyAutoToggled(mc, cfg.autoEnabled);
+		}
+		while (panoramaKey.consumeClick()) {
+			if (CaptureService.canCapture(mc)) {
+				CaptureScheduler.requestPanorama(mc);
+			}
 		}
 		while (copyLastKey.consumeClick()) {
 			java.nio.file.Path last = CaptureService.lastSaved;

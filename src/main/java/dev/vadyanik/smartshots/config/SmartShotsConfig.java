@@ -57,6 +57,13 @@ public final class SmartShotsConfig {
 	/** Ids of the built-in blocked places (server lobbies) the user turned back on. */
 	public java.util.List<String> meetBuiltinOff = new java.util.ArrayList<>();
 
+	/** Which automatic shots are 360° panoramas (see storage.Panorama). */
+	public PanoramaAuto panoramaAuto = PanoramaAuto.OFF;
+	/** F2 takes a panorama instead of a normal shot (the panorama key always does). */
+	public boolean panoramaManual = false;
+	/** Width of a panorama image; the height is half of it. One of {@code Panorama.WIDTHS}. */
+	public int panoramaWidth = 4096;
+
 	/** Record visible blocks / entities / players for search. */
 	public boolean sceneAnalysis = true;
 
@@ -115,6 +122,8 @@ public final class SmartShotsConfig {
 	public int captionCorner = 3;
 
 	public enum Notify { NONE, TOAST, CHAT }
+
+	public enum PanoramaAuto { OFF, INTERVAL, ALL }
 
 	public enum CopyOnCapture { OFF, IMAGE, FILE, LINK }
 
@@ -200,6 +209,16 @@ public final class SmartShotsConfig {
 		if (meetBuiltinOff == null) {
 			meetBuiltinOff = new java.util.ArrayList<>();
 		}
+		if (panoramaAuto == null) {
+			panoramaAuto = PanoramaAuto.OFF;
+		}
+		int bestW = dev.vadyanik.smartshots.storage.Panorama.WIDTHS[1];
+		for (int w : dev.vadyanik.smartshots.storage.Panorama.WIDTHS) {
+			if (Math.abs(w - panoramaWidth) < Math.abs(bestW - panoramaWidth)) {
+				bestW = w;
+			}
+		}
+		panoramaWidth = bestW;
 		if (autoNotify == null) {
 			autoNotify = Notify.TOAST;
 		}

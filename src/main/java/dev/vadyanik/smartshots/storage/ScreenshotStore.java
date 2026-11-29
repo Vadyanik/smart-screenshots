@@ -126,6 +126,37 @@ public final class ScreenshotStore {
 		});
 	}
 
+	/**
+	 * A 360° panorama ({@code meta.panorama} set): the equirectangular pixels are written as they
+	 * are, with Photo Sphere XMP; the preview is the view the player had. Runs on the IO thread.
+	 */
+	public static void savePanorama(Location location, int[] px, int w, int h, ShotMeta meta, Consumer<Saved> onSaved, Consumer<Exception> onError) {
+		IO.execute(() -> {
+			try {
+				Path dir = location.locationDir();
+				Files.createDirectories(dir);
+				Path file = uniqueFile(dir, meta);
+				meta.width = w;
+				meta.height = h;
+				PngWriter.writeAtomic(file, px, w, h, PngWriter.LEVEL, Panorama.xmp(w, h, meta.yaw));
+				int pw = 960;
+				int ph = 540;
+				int[] view = Panorama.view(px, w, h, 0, meta.pitch, Math.max(80, meta.panorama.fov), pw, ph);
+				NativeImage preview = new NativeImage(pw, ph, false);
+				org.lwjgl.system.MemoryUtil.memIntBuffer(preview.getPointer(), view.length).put(view);
+
+				Map<String, ShotMeta> shots = Json.readShots(dir);
+				shots.put(file.getFileName().toString(), meta);
+				Json.write(dir.resolve(SHOTS_FILE), shots);
+				PlayerShotCounts.added(meta);
+				onSaved.accept(new Saved(file, meta, location, preview));
+			} catch (Exception e) {
+				SmartShots.LOGGER.warn("Couldn't save panorama", e);
+				onError.accept(e);
+			}
+		});
+	}
+
 	private static Path uniqueFile(Path dir, ShotMeta meta) {
 		String base = LocalDateTime.now().format(NAME_FORMAT);
 		String suffix = switch (meta.trigger()) {
@@ -135,14 +166,50 @@ public final class ScreenshotStore {
 			case FAN -> "_fan";
 			default -> "";
 		};
+		if (meta.panorama != null) {
+			suffix += "_360"; // see Panorama.isFile
+		}
+		return uniqueFile(dir, base + suffix);
+	}
+
+	/** {@code <base>.png}, or {@code <base>_2.png}... when taken. */
+	private static Path uniqueFile(Path dir, String base) {
 		int n = 1;
 		while (true) {
-			Path p = dir.resolve(base + suffix + (n == 1 ? "" : "_" + n) + ".png");
+			Path p = dir.resolve(base + (n == 1 ? "" : "_" + n) + ".png");
 			if (!Files.exists(p)) {
 				return p;
 			}
 			n++;
 		}
+	}
+
+	/**
+	 * A normal shot cut out of a panorama ({@link Panorama#view}): written next to it as
+	 * {@code <panorama name without _360>_view.png} with {@code meta} as its metadata. IO thread;
+	 * {@code done} gets the new file (null on failure) on the IO thread.
+	 */
+	public static void saveDerived(Path panorama, int[] px, int w, int h, ShotMeta meta, Consumer<Path> done) {
+		IO.execute(() -> {
+			Path file = null;
+			try {
+				Path dir = panorama.getParent();
+				String name = panorama.getFileName().toString();
+				String base = name.substring(0, name.length() - 4).replaceFirst("_360(_\\d+)?$", "") + "_view";
+				file = uniqueFile(dir, base);
+				meta.width = w;
+				meta.height = h;
+				PngWriter.writeAtomic(file, px, w, h, PngWriter.LEVEL);
+				Map<String, ShotMeta> shots = Json.readShots(dir);
+				shots.put(file.getFileName().toString(), meta);
+				Json.write(dir.resolve(SHOTS_FILE), shots);
+				PlayerShotCounts.added(meta);
+			} catch (Exception e) {
+				SmartShots.LOGGER.warn("Couldn't save the view of {}", panorama, e);
+				file = null;
+			}
+			done.accept(file);
+		});
 	}
 
 	// ---------------------------------------------------------------- editing

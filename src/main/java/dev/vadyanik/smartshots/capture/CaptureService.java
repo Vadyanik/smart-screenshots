@@ -54,6 +54,8 @@ public final class CaptureService {
 	public static final SystemToast.SystemToastId TOAST_ID = new SystemToast.SystemToastId(2500L);
 
 	private static final List<Request> PENDING = new ArrayList<>();
+	/** 360° panoramas, rendered between frames on the next tick ({@link PanoramaCapture}). */
+	private static final List<Request> PANORAMAS = new ArrayList<>();
 	/** Frame finished; the color is read between frames (see {@link #readFinishedFrames}). */
 	private static final List<Request> FINISHED = new ArrayList<>();
 	private static boolean inFrame;
@@ -94,14 +96,30 @@ public final class CaptureService {
 		return !PENDING.isEmpty() || !FINISHED.isEmpty();
 	}
 
+	/** Whether shots of this trigger are taken as 360° panoramas (settings). */
+	public static boolean wantsPanorama(Trigger trigger) {
+		SmartShotsConfig cfg = SmartShotsConfig.get();
+		return switch (trigger) {
+			case MANUAL -> cfg.panoramaManual;
+			case AUTO -> cfg.panoramaAuto != SmartShotsConfig.PanoramaAuto.OFF;
+			case ADVANCEMENT, NEW_PLAYER, FAN -> cfg.panoramaAuto == SmartShotsConfig.PanoramaAuto.ALL;
+			default -> false;
+		};
+	}
+
 	/**
-	 * Capture the next rendered frame. Must be called on the render thread.
+	 * Capture the next rendered frame (or a panorama, as the settings say). Must be called on the
+	 * render thread. Returns the new shot's metadata (still filling in), or null when nothing is taken.
 	 *
 	 * @param advancements titles of the advancements this shot celebrates (may be empty)
 	 */
-	public static void capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds) {
+	public static ShotMeta capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds) {
+		return capture(mc, trigger, advancements, advancementIds, wantsPanorama(trigger));
+	}
+
+	public static ShotMeta capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds, boolean panorama) {
 		if (!canCapture(mc)) {
-			return;
+			return null;
 		}
 		ShotMeta meta = new ShotMeta();
 		meta.trigger = trigger.id;
@@ -116,7 +134,7 @@ public final class CaptureService {
 			SmartShots.LOGGER.warn("Couldn't resolve world folder", e);
 			location = new Location(dev.vadyanik.smartshots.storage.Category.OTHER, ScreenshotStore.root(), "", ScreenshotStore.root(), "");
 		}
-		boolean clean = trigger == Trigger.AUTO && SmartShotsConfig.get().autoHideHud;
+		boolean clean = panorama || trigger == Trigger.AUTO && SmartShotsConfig.get().autoHideHud;
 		if (!clean) {
 			try {
 				meta.chat = new ArrayList<>(ChatCapture.visible(mc));
@@ -124,22 +142,23 @@ public final class CaptureService {
 				SmartShots.LOGGER.debug("Couldn't read the chat", e);
 			}
 		}
-		PENDING.add(new Request(meta, location, clean));
+		(panorama ? PANORAMAS : PENDING).add(new Request(meta, location, clean));
+		return meta;
 	}
 
 	/** A first-meeting shot ({@link PlayerMeet}): full frame, the met players recorded in the metadata. */
 	static void captureMeeting(Minecraft mc, java.util.Map<java.util.UUID, String> met) {
-		capture(mc, Trigger.NEW_PLAYER, List.of(), List.of());
-		if (!PENDING.isEmpty() && PENDING.getLast().meta.trigger() == Trigger.NEW_PLAYER) {
-			PlayerMeet.tag(PENDING.getLast().meta, met);
+		ShotMeta meta = capture(mc, Trigger.NEW_PLAYER, List.of(), List.of());
+		if (meta != null) {
+			PlayerMeet.tag(meta, met);
 		}
 	}
 
 	/** A fan-list shot ({@link PlayerMeet}): fans in view again, tagged {@code fan:<nick>}. */
 	static void captureFan(Minecraft mc, java.util.Map<java.util.UUID, String> fans) {
-		capture(mc, Trigger.FAN, List.of(), List.of());
-		if (!PENDING.isEmpty() && PENDING.getLast().meta.trigger() == Trigger.FAN) {
-			PlayerMeet.tag(PENDING.getLast().meta, fans, "fan:");
+		ShotMeta meta = capture(mc, Trigger.FAN, List.of(), List.of());
+		if (meta != null) {
+			PlayerMeet.tag(meta, fans, "fan:");
 		}
 	}
 
@@ -158,8 +177,65 @@ public final class CaptureService {
 	public static void tick(Minecraft mc) {
 		if (!inFrame) {
 			readFinishedFrames(mc);
+			takePanoramas(mc);
 		}
 		MaskJob.tick(mc);
+	}
+
+	// ------------------------------------------------------------------ panoramas
+
+	/** Between frames (like vanilla's panorama key): render, analyze, read back; stitch and save on a worker. */
+	private static void takePanoramas(Minecraft mc) {
+		if (PANORAMAS.isEmpty()) {
+			return;
+		}
+		List<Request> requests = new ArrayList<>(PANORAMAS);
+		PANORAMAS.clear();
+		if (!canCapture(mc)) {
+			return;
+		}
+		for (Request r : requests) {
+			int width = SmartShotsConfig.get().panoramaWidth;
+			int renderSize;
+			try {
+				long start = System.nanoTime();
+				renderSize = PanoramaCapture.take(mc, r.meta, faces -> {
+					if (faces == null) {
+						failed(mc, "readback failed");
+						return;
+					}
+					int size = PanoramaCapture.faceSize(width);
+					java.util.concurrent.CompletableFuture
+						.supplyAsync(() -> PanoramaCapture.stitch(faces, faceRender(faces, size), width))
+						.whenComplete((px, error) -> {
+							if (error != null) {
+								SmartShots.LOGGER.warn("Couldn't stitch the panorama", error);
+								failed(mc, String.valueOf(error.getMessage()));
+								return;
+							}
+							ScreenshotStore.savePanorama(r.location, px, width, width / 2, r.meta,
+								saved -> mc.execute(() -> onSaved(mc, saved)),
+								e -> failed(mc, e.getMessage()));
+						});
+				});
+				SmartShots.LOGGER.debug("Panorama rendered in {} ms (faces {}px)", (System.nanoTime() - start) / 1_000_000, renderSize);
+			} catch (Exception e) {
+				SmartShots.LOGGER.warn("Panorama capture failed", e);
+				failed(mc, e.getMessage());
+				continue;
+			}
+			analyzed(mc, r);
+		}
+	}
+
+	/** The face side the arrays were rendered at (the faces are square). */
+	private static int faceRender(int[][] faces, int fallback) {
+		return faces[0] != null ? (int) Math.round(Math.sqrt(faces[0].length)) : fallback;
+	}
+
+	private static void failed(Minecraft mc, String why) {
+		mc.execute(() -> mc.gui.hud.getChat().addClientSystemMessage(
+			Component.translatable("screenshot.failure", why)));
 	}
 
 	// ------------------------------------------------------------------ frame hooks

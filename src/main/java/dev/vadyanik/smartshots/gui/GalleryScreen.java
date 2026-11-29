@@ -1006,6 +1006,9 @@ public class GalleryScreen extends Screen {
 		if (shot.meta.tags.contains("freecam")) {
 			bx += badge(g, bx, y + 4, Ui.FREECAM, null, Theme.PURPLE);
 		}
+		if (shot.meta.panorama != null) {
+			bx += badge(g, bx, y + 4, SmartIcons.PANORAMA, "360°", Theme.ACCENT);
+		}
 		if (!shot.meta.players.isEmpty()) {
 			badge(g, bx, y + 4, Ui.PERSON, String.valueOf(shot.meta.players.size()), Theme.CYAN);
 		}

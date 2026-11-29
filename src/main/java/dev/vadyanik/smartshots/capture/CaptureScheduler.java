@@ -72,13 +72,18 @@ public final class CaptureScheduler {
 
 	/** F2: capture now, or after a 2-tick pause if our own toasts are on screen (they would be in the shot). */
 	public static void requestManual(Minecraft mc) {
-		if (!ShotToast.anyVisible()) {
+		if (!ShotToast.anyVisible() || CaptureService.wantsPanorama(Trigger.MANUAL)) { // panoramas have no GUI on them
 			CaptureService.capture(mc, Trigger.MANUAL, List.of(), List.of());
 			return;
 		}
 		if (pending == null || pending.trigger != Trigger.ADVANCEMENT) {
 			pending = new Pending(Trigger.MANUAL, 2);
 		}
+	}
+
+	/** The panorama key: a 360° shot now, whatever the F2 setting. */
+	public static void requestPanorama(Minecraft mc) {
+		CaptureService.capture(mc, Trigger.MANUAL, List.of(), List.of(), true);
 	}
 
 	public static void tick(Minecraft mc) {

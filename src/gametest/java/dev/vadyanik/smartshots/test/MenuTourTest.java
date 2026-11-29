@@ -37,6 +37,12 @@ public class MenuTourTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		if (Boolean.getBoolean("smartshots.tourPanorama")) {
+			// No window resize / resource reload: the Vulkan backend loses the device on those here.
+			ctx.waitForScreen(TitleScreen.class);
+			panoramaTour(ctx);
+			return;
+		}
 		ctx.getInput().resizeWindow(1280, 800);
 		ctx.runOnClient(mc -> {
 			mc.options.guiScale().set(2);
@@ -52,6 +58,7 @@ public class MenuTourTest implements FabricClientGameTest {
 			profileTour(ctx, profile);
 			return;
 		}
+
 		shot(ctx, "01_title_screen");
 
 		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
@@ -224,6 +231,77 @@ public class MenuTourTest implements FabricClientGameTest {
 	}
 
 	/** Just the profile of one player, on whatever shots the run folder has. */
+	/** A 360° shot of a small scene, then the viewer: sphere, turned, flat, a view saved as a normal shot. */
+	private static void panoramaTour(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+			sp.getConnection().waitForChunksRender();
+			sp.getServer().runCommand("time set 1000");
+			sp.getServer().runCommand("gamerule advance_time false");
+			sp.getServer().runCommand("gamerule spawn_mobs false");
+			ctx.waitTicks(20);
+			// Colored pillars in every direction, so a wrong face orientation is easy to spot.
+			sp.getServer().runCommand("execute as @p at @s run tp @s ~ ~ ~ 30 10");
+			sp.getServer().runCommand("execute as @p at @s run fill ~-1 ~ ~5 ~1 ~4 ~5 minecraft:red_wool");
+			sp.getServer().runCommand("execute as @p at @s run fill ~-1 ~ ~-5 ~1 ~4 ~-5 minecraft:blue_wool");
+			sp.getServer().runCommand("execute as @p at @s run fill ~5 ~ ~-1 ~5 ~4 ~1 minecraft:lime_wool");
+			sp.getServer().runCommand("execute as @p at @s run fill ~-5 ~ ~-1 ~-5 ~4 ~1 minecraft:yellow_wool");
+			sp.getServer().runCommand("execute as @p at @s run fill ~-2 ~6 ~-2 ~2 ~6 ~2 minecraft:glass");
+			sp.getServer().runCommand("execute as @p at @s run setblock ~ ~6 ~ minecraft:gold_block");
+			sp.getServer().runCommand("execute as @p at @s run summon minecraft:villager ~2 ~ ~3 {NoAI:1b}");
+			ctx.waitTicks(40);
+			shot(ctx, "p00_in_game");
+
+			ctx.runOnClient(mc -> dev.vadyanik.smartshots.capture.CaptureScheduler.requestPanorama(mc));
+			ctx.waitTicks(80);
+			shot(ctx, "p01_after_capture");
+
+			ctx.setScreen(() -> new GalleryScreen(null));
+			ctx.waitFor(mc -> mc.gui.screen() instanceof GalleryScreen g && g.isLoaded(), 200);
+			ctx.waitTicks(40);
+			shot(ctx, "p02_gallery");
+			ctx.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof GalleryScreen g) {
+					g.searchFor("360 ");
+					g.openFirst();
+				}
+			});
+			ctx.waitTicks(80);
+			shot(ctx, "p03_viewer_sphere");
+			ctx.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof ViewerScreen v) {
+					v.panoramaLook(140, -35, 90);
+				}
+			});
+			ctx.waitTicks(10);
+			shot(ctx, "p04_viewer_turned");
+			ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_P);
+			ctx.waitTicks(40);
+			shot(ctx, "p05_viewer_flat");
+			ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_P);
+			ctx.waitTicks(20);
+			ctx.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof ViewerScreen v) {
+					v.panoramaLook(90, 5, 70);
+					v.saveView(false);
+				}
+			});
+			ctx.waitTicks(60);
+			shot(ctx, "p06_view_saved");
+			ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT);
+			ctx.waitTicks(40);
+			shot(ctx, "p07_view_shot");
+			ctx.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof ViewerScreen v) {
+					v.onClose();
+				}
+			});
+			ctx.setScreen(() -> new SettingsScreen(new GalleryScreen(null)));
+			ctx.waitTicks(10);
+			shot(ctx, "p08_settings");
+			ctx.setScreen(() -> null);
+		}
+	}
+
 	private static void profileTour(ClientGameTestContext ctx, String nick) {
 		ctx.setScreen(() -> new GalleryScreen(null));
 		ctx.waitFor(mc -> mc.gui.screen() instanceof GalleryScreen g && g.isLoaded(), 2000);

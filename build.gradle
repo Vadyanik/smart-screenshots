@@ -66,6 +66,10 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (System.getenv("TOUR_PROFILE") != null) {
 		jvmArgs "-Dsmartshots.tourProfile=" + System.getenv("TOUR_PROFILE")
 	}
+	// Only the 360° panorama part (TOUR_PANORAMA=1).
+	if (System.getenv("TOUR_PANORAMA") != null) {
+		jvmArgs "-Dsmartshots.tourPanorama=true"
+	}
 	if (System.getenv("TOUR_LANG") != null) {
 		jvmArgs "-Dsmartshots.tourLang=" + System.getenv("TOUR_LANG")
 	}

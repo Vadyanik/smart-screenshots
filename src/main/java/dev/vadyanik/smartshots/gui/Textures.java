@@ -144,10 +144,20 @@ public final class Textures {
 					src = NativeImage.read(in);
 				}
 				try (src) {
-					int w = Math.min(THUMB_WIDTH, src.getWidth());
-					int h = Math.max(1, Math.round(src.getHeight() * (w / (float) src.getWidth())));
-					img = new NativeImage(src.format(), w, h, false);
-					src.resizeSubRectTo(0, 0, src.getWidth(), src.getHeight(), img);
+					if (dev.vadyanik.smartshots.storage.Panorama.isFile(file)) {
+						// A panorama's thumbnail is a normal-looking view straight ahead, not the unwrapped sphere.
+						int w = THUMB_WIDTH;
+						int h = THUMB_WIDTH * 9 / 16;
+						int[] view = dev.vadyanik.smartshots.storage.Panorama.view(src.getPixelsABGR(), src.getWidth(), src.getHeight(),
+							0, 0, 80, w, h);
+						img = new NativeImage(w, h, false);
+						MemoryUtil.memIntBuffer(img.getPointer(), view.length).put(view);
+					} else {
+						int w = Math.min(THUMB_WIDTH, src.getWidth());
+						int h = Math.max(1, Math.round(src.getHeight() * (w / (float) src.getWidth())));
+						img = new NativeImage(src.format(), w, h, false);
+						src.resizeSubRectTo(0, 0, src.getWidth(), src.getHeight(), img);
+					}
 				}
 				try {
 					Files.createDirectories(cache.getParent());

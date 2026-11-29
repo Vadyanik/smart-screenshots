@@ -249,7 +249,7 @@ public final class ShotArchiver {
 
 			int[] shotPx = base;
 			if (orig0.exists) {
-				writePng(origTmp, base, size);
+				writePng(origTmp, base, size, null);
 				if (scaledMask != null && !highlights.isEmpty()) {
 					shotPx = base.clone();
 					Outlines.bake(shotPx, scaledMask, highlights);
@@ -260,7 +260,8 @@ public final class ShotArchiver {
 					}
 				}
 			}
-			writePng(shotTmp, shotPx, size);
+			writePng(shotTmp, shotPx, size,
+				meta0 != null && meta0.panorama != null ? Panorama.xmp(size[0], size[1], meta0.yaw) : null);
 
 			Path oldThumb = ScreenshotStore.thumbCacheFile(file);
 			return ScreenshotStore.IO.submit(() -> commit(file, time, size, resized, highlights,
@@ -324,10 +325,10 @@ public final class ShotArchiver {
 		}
 	}
 
-	private static void writePng(Path tmp, int[] px, int[] size) throws IOException {
+	private static void writePng(Path tmp, int[] px, int[] size, String xmp) throws IOException {
 		Files.createDirectories(tmp.getParent());
 		try (OutputStream out = Files.newOutputStream(tmp)) {
-			PngWriter.write(out, px, size[0], size[1], PngWriter.LEVEL_ARCHIVE);
+			PngWriter.write(out, px, size[0], size[1], PngWriter.LEVEL_ARCHIVE, xmp);
 		}
 	}
 

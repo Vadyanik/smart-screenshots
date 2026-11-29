@@ -121,6 +121,15 @@ public final class Library {
 
 	/** Every shot, including those of other instances (see {@link #others}). */
 	public final List<Shot> shots = new ArrayList<>();
+
+	/** A shot written while the gallery is open (e.g. a view saved from a panorama). */
+	public Shot add(Path file, ShotMeta meta, Node location) {
+		Shot s = new Shot(file, meta, location);
+		shots.add(s);
+		location.shots.add(s);
+		return s;
+	}
+
 	public final List<Node> categories = new ArrayList<>();
 	public Node unsorted;
 	/** Other launcher instances ({@link Kind#PACKS}, children are {@link Kind#PACK}), or null. */

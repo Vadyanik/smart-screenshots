@@ -22,6 +22,11 @@ seed, so each gets its own folder. Folders can be renamed from the gallery.
   lobbies can be excluded (the PepeLand lobby is excluded out of the box).
 - Auto shots on round wall-clock times (every 10 minutes: 19:10, 19:20...), hidden from the gallery by default.
 
+**360° panoramas.** `F7` (or F2, or every auto shot, as you set it) renders the world in all six directions
+and saves one equirectangular PNG with Photo Sphere metadata, so 360° viewers show it as a sphere. In the
+gallery you look around in it (drag, wheel to zoom, mini map), and any view can be saved as a normal
+screenshot (`S`), or replace the panorama (`Shift+S`).
+
 **Knows what's on the shot.** Blocks, mobs, named mobs, players (with their tab-list styling), dropped items,
 sign text, visible chat lines, biome, coordinates, time of day and weather are saved next to each shot.
 

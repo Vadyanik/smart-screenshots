@@ -41,10 +41,15 @@ public final class PngWriter {
 	 * half-written PNG behind.
 	 */
 	public static void writeAtomic(Path file, int[] abgr, int width, int height, int level) throws IOException {
+		writeAtomic(file, abgr, width, height, level, null);
+	}
+
+	/** Same, with an XMP packet ({@code iTXt "XML:com.adobe.xmp"}) when {@code xmp} isn't null. */
+	public static void writeAtomic(Path file, int[] abgr, int width, int height, int level, String xmp) throws IOException {
 		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
 		try {
 			try (OutputStream out = Files.newOutputStream(tmp)) {
-				write(out, abgr, width, height, level);
+				write(out, abgr, width, height, level, xmp);
 			}
 			try {
 				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -57,6 +62,10 @@ public final class PngWriter {
 	}
 
 	public static void write(OutputStream os, int[] abgr, int width, int height, int level) throws IOException {
+		write(os, abgr, width, height, level, null);
+	}
+
+	public static void write(OutputStream os, int[] abgr, int width, int height, int level, String xmp) throws IOException {
 		if (abgr.length < width * height || width <= 0 || height <= 0) {
 			throw new IllegalArgumentException("bad image " + width + "x" + height);
 		}
@@ -78,6 +87,15 @@ public final class PngWriter {
 		ihdr[8] = 8; // bit depth
 		ihdr[9] = (byte) (opaque ? 2 : 6); // truecolor / truecolor + alpha
 		chunk(out, "IHDR", ihdr, ihdr.length);
+		if (xmp != null) {
+			// iTXt: keyword, NUL, compression flag 0, method 0, empty language, NUL, empty translated keyword, NUL, text
+			byte[] key = "XML:com.adobe.xmp".getBytes(StandardCharsets.ISO_8859_1);
+			byte[] text = xmp.getBytes(StandardCharsets.UTF_8);
+			byte[] itxt = new byte[key.length + 5 + text.length];
+			System.arraycopy(key, 0, itxt, 0, key.length);
+			System.arraycopy(text, 0, itxt, key.length + 5, text.length);
+			chunk(out, "iTXt", itxt, itxt.length);
+		}
 
 		Deflater deflater = new Deflater(level);
 		try {

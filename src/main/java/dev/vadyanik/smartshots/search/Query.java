@@ -27,6 +27,7 @@ import java.util.Map;
  *   chat:"gg"          чат:  (chat messages visible on the shot)
  *   item:diamond       предмет:/вещь:/i:  dropped items and items in frames
  *   freecam / фрикам   shot taken in freecam
+ *   360 / панорама     360° panoramas
  *   fav / ★ / избранное
  *   players / игроки   any other player is on the shot
  *   -word              exclude
@@ -37,7 +38,7 @@ import java.util.Map;
  * </pre>
  */
 public final class Query {
-	public enum Field { ANY, SIGN, CHAT, PLAYER, BLOCK, ENTITY, BIOME, WORLD, ADV, TAG, TYPE, DATE, ITEM, FAV, HAS_PLAYERS, FREECAM, MET }
+	public enum Field { ANY, SIGN, CHAT, PLAYER, BLOCK, ENTITY, BIOME, WORLD, ADV, TAG, TYPE, DATE, ITEM, FAV, HAS_PLAYERS, FREECAM, MET, PANORAMA }
 
 	/** {@code regex} is set for /pattern/ values; then {@code values} is ignored. */
 	public record Term(Field field, List<String> values, boolean negate, java.util.regex.@org.jspecify.annotations.Nullable Pattern regex) {
@@ -71,6 +72,8 @@ public final class Query {
 		Map.entry("знакомство", Field.MET), Map.entry("знакомства", Field.MET), Map.entry("знакомств", Field.MET),
 		Map.entry("meeting", Field.MET), Map.entry("meetings", Field.MET), Map.entry("met", Field.MET),
 		Map.entry("first_meet", Field.MET), Map.entry("new_player", Field.MET), Map.entry("встреча", Field.MET), Map.entry("встречи", Field.MET),
+		Map.entry("360", Field.PANORAMA), Map.entry("panorama", Field.PANORAMA), Map.entry("panoramas", Field.PANORAMA),
+		Map.entry("панорама", Field.PANORAMA), Map.entry("панорамы", Field.PANORAMA), Map.entry("панорам", Field.PANORAMA),
 		Map.entry("players", Field.HAS_PLAYERS), Map.entry("игроки", Field.HAS_PLAYERS), Map.entry("люди", Field.HAS_PLAYERS));
 
 	/** Everyday words -> entity ids. */
@@ -284,6 +287,7 @@ public final class Query {
 			case MET -> t.values.isEmpty() ? d.trigger == Trigger.NEW_PLAYER : any(met(d.tags), t.values);
 			case ITEM -> any(d.items, t.values);
 			case FAV -> shot.meta.favorite;
+			case PANORAMA -> shot.meta.panorama != null;
 			case HAS_PLAYERS -> !d.players.isEmpty();
 			case PLAYER -> any(d.players, t.values);
 			case BLOCK -> any(d.blocks, t.values);
@@ -318,7 +322,7 @@ public final class Query {
 			case ITEM -> find(d.items, p);
 			case FREECAM -> find(d.tags, p);
 			case MET -> find(met(d.tags), p);
-			case FAV, HAS_PLAYERS -> false;
+			case FAV, HAS_PLAYERS, PANORAMA -> false;
 			case ANY -> find(d.signs, p) || find(d.players, p) || find(d.blocks, p) || find(d.entities, p) || find(d.items, p) || find(d.biome, p)
 				|| find(d.world, p) || find(d.advancements, p) || find(d.tags, p) || find(d.chat, p) || find(d.misc, p);
 		};

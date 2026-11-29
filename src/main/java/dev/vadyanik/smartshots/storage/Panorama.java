@@ -1,0 +1,331 @@
+package dev.vadyanik.smartshots.storage;
+
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.stream.IntStream;
+
+/**
+ * 360° panoramas: six 90° cube faces stitched into one equirectangular image (2:1), and
+ * perspective views rendered back out of it (viewer, thumbnails, "save this view as a shot").
+ *
+ * <p>Pure math on {@code int[]} ABGR pixels (NativeImage layout), no GL; safe on any thread.
+ *
+ * <p>Frame: x = right, y = up, z = forward of the camera at capture time, level (pitch 0). Longitude
+ * 0 (image center) is the player's yaw at capture time and grows to the right; latitude grows up.
+ * View yaw/pitch below are relative to that frame and use Minecraft's conventions (yaw + turns
+ * right, pitch + looks down), so the view the player had is {@code yaw 0, pitch meta.pitch}.
+ */
+public final class Panorama {
+	/** Stored in {@link ShotMeta#panorama} of panorama shots; null on normal shots. */
+	public static class Info {
+		/** Vertical FOV the player had at capture time (the "normal" view of this panorama). */
+		public float fov = 70;
+		/** Window size at capture time (aspect of the normal view). */
+		public int viewWidth = 1920;
+		public int viewHeight = 1080;
+	}
+
+	public static final String TAG = "panorama";
+	/** Equirectangular widths offered in the settings. */
+	public static final int[] WIDTHS = {2048, 4096, 6144, 8192};
+	public static final float MIN_FOV = 20;
+	public static final float MAX_FOV = 130;
+
+	/** Cube faces in the order {@code capture.PanoramaCapture} renders them. */
+	public static final int FRONT = 0;
+	public static final int RIGHT = 1;
+	public static final int BACK = 2;
+	public static final int LEFT = 3;
+	public static final int UP = 4;
+	public static final int DOWN = 5;
+
+	private Panorama() {
+	}
+
+	public static boolean is(ShotMeta meta) {
+		return meta != null && meta.panorama != null;
+	}
+
+	/** Panorama files end in {@code _360.png} (or {@code _360_2.png}...): cheap to tell without metadata. */
+	public static boolean isFile(Path file) {
+		String n = file.getFileName().toString().toLowerCase(Locale.ROOT);
+		return n.matches(".*_360(_\\d+)?\\.png");
+	}
+
+	// ------------------------------------------------------------------ cube -> equirect
+
+	/**
+	 * Stitches six square faces ({@code size x size}, top row first) into a {@code w x h}
+	 * equirectangular image. Bilinear inside each face.
+	 */
+	public static int[] equirect(int[][] faces, int size, int w, int h) {
+		int[] out = new int[w * h];
+		IntStream.range(0, h).parallel().forEach(y -> {
+			double lat = (0.5 - (y + 0.5) / h) * Math.PI;
+			double cl = Math.cos(lat);
+			double dy = Math.sin(lat);
+			int row = y * w;
+			for (int x = 0; x < w; x++) {
+				double lon = ((x + 0.5) / w - 0.5) * 2 * Math.PI;
+				double dx = cl * Math.sin(lon);
+				double dz = cl * Math.cos(lon);
+				out[row + x] = sampleCube(faces, size, dx, dy, dz);
+			}
+		});
+		return out;
+	}
+
+	private static int sampleCube(int[][] faces, int size, double dx, double dy, double dz) {
+		double ax = Math.abs(dx);
+		double ay = Math.abs(dy);
+		double az = Math.abs(dz);
+		int face;
+		double u;
+		double v;
+		if (az >= ax && az >= ay) {
+			if (dz > 0) {
+				face = FRONT;
+				u = dx / dz;
+				v = dy / dz;
+			} else {
+				face = BACK;
+				u = dx / dz;
+				v = -dy / dz;
+			}
+		} else if (ax >= ay) {
+			if (dx > 0) {
+				face = RIGHT;
+				u = -dz / dx;
+				v = dy / dx;
+			} else {
+				face = LEFT;
+				u = -dz / dx;
+				v = -dy / dx;
+			}
+		} else if (dy > 0) {
+			face = UP;
+			u = dx / dy;
+			v = -dz / dy;
+		} else {
+			face = DOWN;
+			u = -dx / dy;
+			v = dz / -dy;
+		}
+		double fx = (u + 1) * 0.5 * size - 0.5;
+		double fy = (1 - v) * 0.5 * size - 0.5;
+		return bilinearClamp(faces[face], size, size, fx, fy);
+	}
+
+	// ------------------------------------------------------------------ equirect -> perspective
+
+	/**
+	 * Renders a perspective view of the panorama into {@code out} ({@code ow x oh}).
+	 *
+	 * @param yaw   degrees, + = right of the capture direction
+	 * @param pitch degrees, + = down (Minecraft)
+	 * @param vfov  vertical field of view, degrees
+	 */
+	public static void view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, int[] out, int ow, int oh) {
+		double lam = Math.toRadians(yaw);
+		double phi = Math.toRadians(-pitch);
+		double sl = Math.sin(lam);
+		double cl = Math.cos(lam);
+		double sp = Math.sin(phi);
+		double cp = Math.cos(phi);
+		// Camera basis in the panorama frame.
+		double fx = cp * sl, fy = sp, fz = cp * cl;
+		double rx = cl, rz = -sl;
+		double ux = -sp * sl, uy = cp, uz = -sp * cl;
+		double tanV = Math.tan(Math.toRadians(vfov) / 2);
+		double tanH = tanV * ow / (double) oh;
+		double invTwoPi = 1 / (2 * Math.PI);
+		IntStream.range(0, oh).parallel().forEach(py -> {
+			double ny = (1 - 2 * (py + 0.5) / oh) * tanV;
+			int row = py * ow;
+			for (int px = 0; px < ow; px++) {
+				double nx = (2 * (px + 0.5) / ow - 1) * tanH;
+				double dx = fx + rx * nx + ux * ny;
+				double dy = fy + uy * ny;
+				double dz = fz + rz * nx + uz * ny;
+				double lon = Math.atan2(dx, dz);
+				double lat = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+				double sx = (lon * invTwoPi + 0.5) * sw - 0.5;
+				double sy = (0.5 - lat / Math.PI) * sh - 0.5;
+				out[row + px] = bilinearWrap(src, sw, sh, sx, sy);
+			}
+		});
+	}
+
+	public static int[] view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, int ow, int oh) {
+		int[] out = new int[ow * oh];
+		view(src, sw, sh, yaw, pitch, vfov, out, ow, oh);
+		return out;
+	}
+
+	/** Screen position (-1..1, y up) of a panorama-frame direction in a view, or null when behind or off it. */
+	public static double[] project(double dx, double dy, double dz, double yaw, double pitch, double vfov, double aspect) {
+		double lam = Math.toRadians(yaw);
+		double phi = Math.toRadians(-pitch);
+		double sl = Math.sin(lam);
+		double cl = Math.cos(lam);
+		double sp = Math.sin(phi);
+		double cp = Math.cos(phi);
+		double f = dx * cp * sl + dy * sp + dz * cp * cl;
+		if (f <= 1e-6) {
+			return null;
+		}
+		double r = dx * cl - dz * sl;
+		double u = -dx * sp * sl + dy * cp - dz * sp * cl;
+		double tanV = Math.tan(Math.toRadians(vfov) / 2);
+		return new double[]{r / f / (tanV * aspect), u / f / tanV};
+	}
+
+	/**
+	 * A world direction (Minecraft axes) in the panorama frame of a shot taken looking at
+	 * {@code captureYaw}: {x right, y up, z forward}.
+	 */
+	public static double[] toFrame(double wx, double wy, double wz, float captureYaw) {
+		double y = Math.toRadians(captureYaw);
+		double fx = -Math.sin(y);
+		double fz = Math.cos(y);
+		// right = forward turned 90° to the right
+		double rx = -Math.cos(y);
+		double rz = -Math.sin(y);
+		return new double[]{wx * rx + wz * rz, wy, wx * fx + wz * fz};
+	}
+
+	// ------------------------------------------------------------------ derived shots
+
+	/**
+	 * Metadata of a normal shot cut out of panorama {@code src} at the given view: same moment and
+	 * place, the view direction it really has, only the players who are in that view (when their
+	 * position is known). Edits, highlights, links and the favorite mark are not carried over.
+	 */
+	public static ShotMeta viewMeta(ShotMeta src, double yaw, double pitch, double vfov, double aspect) {
+		ShotMeta m = Json.GSON.fromJson(Json.GSON.toJson(src), ShotMeta.class);
+		m.panorama = null;
+		m.tags.remove(TAG);
+		m.yaw = (float) wrap(src.yaw + yaw);
+		m.pitch = (float) pitch;
+		m.edits = new java.util.ArrayList<>();
+		m.highlights = new java.util.ArrayList<>();
+		m.shareUrl = null;
+		m.shareHash = null;
+		m.shareExpires = 0;
+		m.favorite = false;
+		m.archived = false;
+
+		double eye = src.tags.contains("freecam") ? 0 : 1.62;
+		java.util.Set<String> gone = new java.util.HashSet<>();
+		for (String nick : src.players) {
+			double[] p = src.playerPos(nick);
+			if (p == null) {
+				continue; // old data: can't tell, keep
+			}
+			double[] d = toFrame(p[0] - src.x, p[1] + 0.9 - (src.y + eye), p[2] - src.z, src.yaw);
+			double[] s = project(d[0], d[1], d[2], yaw, pitch, vfov, aspect);
+			if (s == null || Math.abs(s[0]) > 1.05 || Math.abs(s[1]) > 1.1) {
+				gone.add(nick);
+			}
+		}
+		if (!gone.isEmpty()) {
+			m.players.removeAll(gone);
+			for (String nick : gone) {
+				if (m.playerIds != null) m.playerIds.remove(nick);
+				if (m.playerNames != null) m.playerNames.remove(nick);
+				if (m.playerPos != null) m.playerPos.remove(nick);
+				if (m.playerItems != null) m.playerItems.remove(nick);
+				if (m.playerGear != null) m.playerGear.remove(nick);
+			}
+			m.tags.removeIf(t -> (t.startsWith("met:") || t.startsWith("fan:")) && gone.contains(t.substring(4)));
+		}
+		return m;
+	}
+
+	private static double wrap(double deg) {
+		deg %= 360;
+		if (deg >= 180) {
+			deg -= 360;
+		}
+		if (deg < -180) {
+			deg += 360;
+		}
+		return deg;
+	}
+
+	/**
+	 * Size of a view saved as a shot: the window's aspect, and as tall as the window was but not
+	 * much taller than the panorama's own detail at that FOV (more would only be blur).
+	 */
+	public static int[] viewSize(ShotMeta src, int panoHeight, double vfov) {
+		Info i = src.panorama;
+		int wh = i != null && i.viewHeight > 0 ? i.viewHeight : 1080;
+		double aspect = i != null && i.viewWidth > 0 && i.viewHeight > 0 ? i.viewWidth / (double) i.viewHeight : 16 / 9.0;
+		int detail = (int) Math.round(vfov / 180 * panoHeight * 1.5);
+		int h = Math.max(480, Math.min(Math.min(wh, 2160), detail));
+		int w = (int) Math.round(h * aspect);
+		return new int[]{w, h};
+	}
+
+	// ------------------------------------------------------------------ sampling
+
+	private static int bilinearClamp(int[] px, int w, int h, double x, double y) {
+		x = Math.max(0, Math.min(w - 1, x));
+		y = Math.max(0, Math.min(h - 1, y));
+		int x0 = (int) x;
+		int y0 = (int) y;
+		int x1 = Math.min(w - 1, x0 + 1);
+		int y1 = Math.min(h - 1, y0 + 1);
+		return mix(px[y0 * w + x0], px[y0 * w + x1], px[y1 * w + x0], px[y1 * w + x1], x - x0, y - y0);
+	}
+
+	private static int bilinearWrap(int[] px, int w, int h, double x, double y) {
+		y = Math.max(0, Math.min(h - 1, y));
+		int xf = (int) Math.floor(x);
+		double tx = x - xf;
+		int x0 = Math.floorMod(xf, w);
+		int x1 = x0 + 1 == w ? 0 : x0 + 1;
+		int y0 = (int) y;
+		int y1 = Math.min(h - 1, y0 + 1);
+		return mix(px[y0 * w + x0], px[y0 * w + x1], px[y1 * w + x0], px[y1 * w + x1], tx, y - y0);
+	}
+
+	private static int mix(int a, int b, int c, int d, double tx, double ty) {
+		double wa = (1 - tx) * (1 - ty);
+		double wb = tx * (1 - ty);
+		double wc = (1 - tx) * ty;
+		double wd = tx * ty;
+		int r = (int) ((a & 0xFF) * wa + (b & 0xFF) * wb + (c & 0xFF) * wc + (d & 0xFF) * wd + 0.5);
+		int g = (int) ((a >> 8 & 0xFF) * wa + (b >> 8 & 0xFF) * wb + (c >> 8 & 0xFF) * wc + (d >> 8 & 0xFF) * wd + 0.5);
+		int bl = (int) ((a >> 16 & 0xFF) * wa + (b >> 16 & 0xFF) * wb + (c >> 16 & 0xFF) * wc + (d >> 16 & 0xFF) * wd + 0.5);
+		return 0xFF000000 | bl << 16 | g << 8 | r;
+	}
+
+	// ------------------------------------------------------------------ file metadata
+
+	/**
+	 * XMP packet with Google's Photo Sphere (GPano) tags: image hosts and 360° viewers that read
+	 * them (Google Photos, Facebook, most panorama viewers) show the file as a sphere.
+	 */
+	public static String xmp(int w, int h, float captureYaw) {
+		// GPano heading: compass degrees, 0 = north, clockwise. Minecraft yaw 0 = south, 90 = west.
+		double heading = ((captureYaw + 180) % 360 + 360) % 360;
+		return "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
+			+ "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+			+ "<rdf:Description rdf:about=\"\" xmlns:GPano=\"http://ns.google.com/photos/1.0/panorama/\""
+			+ " GPano:ProjectionType=\"equirectangular\" GPano:UsePanoramaViewer=\"True\""
+			+ " GPano:CroppedAreaImageWidthPixels=\"" + w + "\" GPano:CroppedAreaImageHeightPixels=\"" + h + "\""
+			+ " GPano:FullPanoWidthPixels=\"" + w + "\" GPano:FullPanoHeightPixels=\"" + h + "\""
+			+ " GPano:CroppedAreaLeftPixels=\"0\" GPano:CroppedAreaTopPixels=\"0\""
+			+ " GPano:PoseHeadingDegrees=\"" + String.format(Locale.ROOT, "%.1f", heading) + "\""
+			+ " GPano:InitialViewHeadingDegrees=\"" + String.format(Locale.ROOT, "%.1f", heading) + "\""
+			+ " GPano:SourcePhotosCount=\"6\"/></rdf:RDF></x:xmpmeta><?xpacket end=\"r\"?>";
+	}
+
+	/** Compass name key of a Minecraft yaw: {@code smartshots.compass.n} ... */
+	public static String compassKey(double mcYaw) {
+		double heading = ((mcYaw + 180) % 360 + 360) % 360;
+		String[] k = {"n", "ne", "e", "se", "s", "sw", "w", "nw"};
+		return "smartshots.compass." + k[(int) Math.round(heading / 45) % 8];
+	}
+}
