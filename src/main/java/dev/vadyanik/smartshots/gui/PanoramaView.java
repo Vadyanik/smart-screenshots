@@ -66,11 +66,52 @@ final class PanoramaView {
 	/** Compass pill rect (click: original view). */
 	private int[] compassRect;
 
+	/** The panorama's own description (fov / view size of the normal view, capture yaw). */
+	private final Panorama.Info info;
+	/** Attached to a normal shot: the shot's view is framed. */
+	private final boolean attached;
+	/** Minecraft yaw the panorama's center points to. */
+	private final double centerYaw;
+	/** Direction of the normal view (the photo) in this panorama, relative to its center. */
+	private final double homeYaw;
+	private final double homePitch;
+	/** Aspect of the normal shot's image. */
+	private final double photoAspect;
+	/** Draw the frame of the photo's field of view. */
+	static boolean showFrame = true;
+
+	/** A panorama shot. */
 	PanoramaView(Path file, ShotMeta meta) {
+		this(file, meta, meta.panorama, false);
+	}
+
+	/**
+	 * @param attached the panorama belongs to the normal shot {@code meta} (its field of view is framed)
+	 */
+	PanoramaView(Path file, ShotMeta meta, Panorama.Info info, boolean attached) {
 		this.file = file;
 		this.meta = meta;
+		this.info = info != null ? info : new Panorama.Info();
+		this.attached = attached;
+		this.centerYaw = this.info.yaw != null ? this.info.yaw : meta.yaw;
+		this.homeYaw = Mth.wrapDegrees(meta.yaw - centerYaw);
+		this.homePitch = meta.pitch;
+		this.photoAspect = meta.width > 0 && meta.height > 0 ? meta.width / (double) meta.height : viewAspect();
 		reset();
 		load(file);
+	}
+
+	boolean attached() {
+		return attached;
+	}
+
+	Panorama.Info info() {
+		return info;
+	}
+
+	/** Minecraft yaw of the panorama center (saved views are relative to it). */
+	double centerYaw() {
+		return centerYaw;
 	}
 
 	Path file() {
@@ -79,9 +120,11 @@ final class PanoramaView {
 
 	/** The view the player had when the shot was taken. */
 	void reset() {
-		yaw = 0;
-		pitch = meta.pitch;
-		fov = Mth.clamp(meta.panorama != null ? meta.panorama.fov : 70, Panorama.MIN_FOV, Panorama.MAX_FOV);
+		yaw = homeYaw;
+		pitch = homePitch;
+		// With a photo to frame, start a bit wider so the frame and what was around it are visible.
+		float f = attached ? info.fov * 1.6f : info.fov;
+		fov = Mth.clamp(f, Panorama.MIN_FOV, Panorama.MAX_FOV);
 		dirty = true;
 	}
 
@@ -102,7 +145,7 @@ final class PanoramaView {
 
 	/** Aspect of the "normal" view (the window the shot was taken in). */
 	double viewAspect() {
-		Panorama.Info i = meta.panorama;
+		Panorama.Info i = info;
 		return i != null && i.viewWidth > 0 && i.viewHeight > 0 ? i.viewWidth / (double) i.viewHeight : 16 / 9.0;
 	}
 
@@ -239,6 +282,9 @@ final class PanoramaView {
 		}
 		g.blit(viewTex.getTextureView(), Textures.sampler(), x, y, x + w, y + h, 0, 1, 0, 1);
 
+		if (attached && showFrame) {
+			drawPhotoFrame(g, x, y, w, h);
+		}
 		drawCompass(g, font, x, y, w);
 		if (clickCompass(mouseX, mouseY)) {
 			g.setTooltipForNextFrame(font, Component.translatable("smartshots.pano.compass.tooltip"), mouseX, mouseY);
@@ -247,7 +293,7 @@ final class PanoramaView {
 	}
 
 	private void drawCompass(GuiGraphicsExtractor g, Font font, int x, int y, int w) {
-		double worldYaw = meta.yaw + yaw;
+		double worldYaw = centerYaw + yaw;
 		double heading = ((worldYaw + 180) % 360 + 360) % 360;
 		String text = Component.translatable(Panorama.compassKey(worldYaw)).getString()
 			+ "  " + Math.round(heading) % 360 + "°   "
@@ -288,10 +334,71 @@ final class PanoramaView {
 		double bottom = Mth.clamp((pitch + fov / 2) / 180 + 0.5, 0, 1) * mh;
 		int color = Theme.ACCENT | 0xFF000000;
 		frame(g, mx, my, mw, cx - halfW / 360 * mw, cx + halfW / 360 * mw, (int) top, (int) bottom, color);
-		// Where the player looked when the shot was taken.
-		int ox = mx + mw / 2;
-		int oy = my + (int) Math.round((meta.pitch / 180 + 0.5) * mh);
-		g.fill(ox - 1, oy - 1, ox + 2, oy + 2, 0xFFFFFFFF);
+		// Where the player looked when the shot was taken: the photo's outline, or a dot.
+		if (attached && showFrame) {
+			outline((dx, dy, dz) -> {
+				double lon = Math.atan2(dx, dz);
+				double lat = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+				return new double[]{mx + (lon / (2 * Math.PI) + 0.5) * mw, my + (0.5 - lat / Math.PI) * mh};
+			}, g, FRAME_COLOR, mw / 2.0, 1);
+		} else {
+			int ox = mx + (int) Math.round((homeYaw / 360 + 0.5) * mw);
+			int oy = my + (int) Math.round((homePitch / 180 + 0.5) * mh);
+			g.fill(ox - 1, oy - 1, ox + 2, oy + 2, 0xFFFFFFFF);
+		}
+	}
+
+	private static final int FRAME_COLOR = 0xFFFFD34E;
+
+	private interface Mapper {
+		/** Screen point of a panorama-frame direction, or null when it can't be shown. */
+		double[] map(double dx, double dy, double dz);
+	}
+
+	/** The photo's field of view as a frame in the current view (straight lines stay straight). */
+	private void drawPhotoFrame(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+		double aspect = w / (double) h;
+		outline((dx, dy, dz) -> {
+			double[] s = Panorama.project(dx, dy, dz, yaw, pitch, fov, aspect);
+			if (s == null || Math.abs(s[0]) > 4 || Math.abs(s[1]) > 4) {
+				return null;
+			}
+			return new double[]{x + (s[0] + 1) / 2 * w, y + (1 - s[1]) / 2 * h};
+		}, g, FRAME_COLOR, Math.max(w, h), 2);
+	}
+
+	/**
+	 * Walks the four edges of the photo's view, maps each point and joins neighbours with small
+	 * squares; segments longer than {@code maxJump} (wrap-around on the mini map) are skipped.
+	 */
+	private void outline(Mapper mapper, GuiGraphicsExtractor g, int color, double maxJump, int thick) {
+		int steps = 48;
+		double[][] corners = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+		for (int e = 0; e < 4; e++) {
+			double[] a = corners[e];
+			double[] b = corners[(e + 1) % 4];
+			double[] prev = null;
+			for (int i = 0; i <= steps; i++) {
+				double t = i / (double) steps;
+				double[] d = Panorama.viewDir(homeYaw, homePitch, info.fov, photoAspect,
+					a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+				double[] p = mapper.map(d[0], d[1], d[2]);
+				if (p != null && prev != null && Math.hypot(p[0] - prev[0], p[1] - prev[1]) < maxJump) {
+					line(g, prev[0], prev[1], p[0], p[1], color, thick);
+				}
+				prev = p;
+			}
+		}
+	}
+
+	private static void line(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int color, int thick) {
+		int n = (int) Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+		for (int i = 0; i <= n; i++) {
+			double t = n == 0 ? 0 : i / (double) n;
+			int px = (int) Math.round(x0 + (x1 - x0) * t);
+			int py = (int) Math.round(y0 + (y1 - y0) * t);
+			g.fill(px, py, px + thick, py + thick, color);
+		}
 	}
 
 	/** Frame from {@code x0} to {@code x1} (may wrap around the mini map's edges). */

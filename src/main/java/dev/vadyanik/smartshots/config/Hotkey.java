@@ -43,6 +43,7 @@ public enum Hotkey {
 	VIEWER_FAVORITE(Ctx.VIEWER, "favorite", 0, InputConstants.KEY_F),
 	VIEWER_RESET(Ctx.VIEWER, "reset", 0, InputConstants.KEY_0),
 	VIEWER_SPHERE(Ctx.VIEWER, "sphere", 0, InputConstants.KEY_P),
+	VIEWER_FRAME(Ctx.VIEWER, "frame", 0, InputConstants.KEY_R),
 	VIEWER_SAVE_VIEW(Ctx.VIEWER, "save_view", 0, InputConstants.KEY_S),
 	VIEWER_CONVERT(Ctx.VIEWER, "convert", Combo.SHIFT, InputConstants.KEY_S),
 

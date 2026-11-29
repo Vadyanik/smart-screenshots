@@ -13,6 +13,7 @@ public final class SmartIcons {
 	public static final Identifier WAYPOINT = ui("waypoint");
 	public static final Identifier PANORAMA = ui("panorama");
 	public static final Identifier VIEWFINDER = ui("viewfinder");
+	public static final Identifier FOV_FRAME = ui("fov_frame");
 
 	private SmartIcons() {
 	}

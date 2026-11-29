@@ -13,6 +13,7 @@ import dev.vadyanik.smartshots.gui.GalleryScreen;
 import dev.vadyanik.smartshots.gui.ShotToast;
 import dev.vadyanik.smartshots.share.ShareService;
 import dev.vadyanik.smartshots.storage.Location;
+import dev.vadyanik.smartshots.storage.Panorama;
 import dev.vadyanik.smartshots.storage.ScreenshotStore;
 import dev.vadyanik.smartshots.storage.ShotMeta;
 import dev.vadyanik.smartshots.storage.Trigger;
@@ -79,6 +80,13 @@ public final class CaptureService {
 		boolean cleanArrived;
 		boolean frameArrived;
 
+		/** Normal shot that gets a panorama attached (mode BOTH), else null. */
+		Attach attach;
+		/** Panorama request belonging to that normal shot, else null. */
+		Request attachTo;
+		/** Vertical FOV the frame was really rendered with (0 = unknown). */
+		float viewFov;
+
 		Request(ShotMeta meta, Location location, boolean clean) {
 			this.meta = meta;
 			this.location = location;
@@ -96,15 +104,72 @@ public final class CaptureService {
 		return !PENDING.isEmpty() || !FINISHED.isEmpty();
 	}
 
-	/** Whether shots of this trigger are taken as 360° panoramas (settings). */
+	/** Whether shots of this trigger are taken as panoramas only (no normal shot; settings). */
 	public static boolean wantsPanorama(Trigger trigger) {
-		SmartShotsConfig cfg = SmartShotsConfig.get();
-		return switch (trigger) {
-			case MANUAL -> cfg.panoramaManual;
-			case AUTO -> cfg.panoramaAuto != SmartShotsConfig.PanoramaAuto.OFF;
-			case ADVANCEMENT, NEW_PLAYER, FAN, BALANCE -> cfg.panoramaAuto == SmartShotsConfig.PanoramaAuto.ALL;
-			default -> false;
-		};
+		return SmartShotsConfig.get().panoramaMode(trigger) == SmartShotsConfig.PanoramaMode.ONLY;
+	}
+
+	/**
+	 * A normal shot and the panorama taken right after it: when both are in, the panorama is
+	 * written next to the shot ({@link Panorama#sidecar}) and noted in its metadata.
+	 */
+	private static final class Attach {
+		private Path file;
+		private boolean fileFailed;
+		private int[] px;
+		private int w;
+		private int h;
+		private Panorama.Info info;
+		private boolean panoFailed;
+		private boolean done;
+
+		synchronized void file(Path f) {
+			if (f == null) {
+				fileFailed = true;
+			}
+			file = f;
+			finish();
+		}
+
+		synchronized void pano(int[] px, int w, int h, Panorama.Info info) {
+			if (px == null) {
+				panoFailed = true;
+			}
+			this.px = px;
+			this.w = w;
+			this.h = h;
+			this.info = info;
+			finish();
+		}
+
+		private void finish() {
+			if (done || file == null && !fileFailed || px == null && !panoFailed) {
+				return;
+			}
+			done = true;
+			if (file == null || px == null) {
+				return;
+			}
+			Path shot = file;
+			int[] pixels = px;
+			int pw = w;
+			int ph = h;
+			Panorama.Info i = info;
+			ScreenshotStore.IO.execute(() -> {
+				try {
+					Path side = Panorama.sidecar(shot);
+					java.nio.file.Files.createDirectories(side.getParent());
+					dev.vadyanik.smartshots.storage.PngWriter.writeAtomic(side, pixels, pw, ph,
+						dev.vadyanik.smartshots.storage.PngWriter.LEVEL, Panorama.xmp(pw, ph, i.yaw != null ? i.yaw : 0));
+				} catch (Exception e) {
+					SmartShots.LOGGER.warn("Couldn't save the panorama of {}", shot, e);
+					return;
+				}
+				java.util.function.Consumer<ShotMeta> change = m -> m.attachedPanorama = i;
+				ScreenshotStore.updateMeta(shot, change, () -> Minecraft.getInstance().execute(
+					() -> GalleryScreen.onMetaUpdated(shot, change)));
+			});
+		}
 	}
 
 	/**
@@ -114,10 +179,21 @@ public final class CaptureService {
 	 * @param advancements titles of the advancements this shot celebrates (may be empty)
 	 */
 	public static ShotMeta capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds) {
-		return capture(mc, trigger, advancements, advancementIds, wantsPanorama(trigger));
+		SmartShotsConfig.PanoramaMode mode = SmartShotsConfig.get().panoramaMode(trigger);
+		return capture(mc, trigger, advancements, advancementIds, mode == SmartShotsConfig.PanoramaMode.ONLY,
+			mode == SmartShotsConfig.PanoramaMode.BOTH);
 	}
 
 	public static ShotMeta capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds, boolean panorama) {
+		return capture(mc, trigger, advancements, advancementIds, panorama, false);
+	}
+
+	/**
+	 * @param panorama a panorama instead of a normal shot
+	 * @param attach   a normal shot plus a panorama attached to it
+	 */
+	public static ShotMeta capture(Minecraft mc, Trigger trigger, List<String> advancements, List<String> advancementIds,
+		boolean panorama, boolean attach) {
 		if (!canCapture(mc)) {
 			return null;
 		}
@@ -142,7 +218,14 @@ public final class CaptureService {
 				SmartShots.LOGGER.debug("Couldn't read the chat", e);
 			}
 		}
-		(panorama ? PANORAMAS : PENDING).add(new Request(meta, location, clean));
+		Request request = new Request(meta, location, clean);
+		(panorama ? PANORAMAS : PENDING).add(request);
+		if (attach && !panorama) {
+			request.attach = new Attach();
+			Request pano = new Request(new ShotMeta(), location, true);
+			pano.attachTo = request;
+			PANORAMAS.add(pano); // taken between frames once the normal shot's frame is done
+		}
 		return meta;
 	}
 
@@ -207,6 +290,14 @@ public final class CaptureService {
 			return;
 		}
 		for (Request r : requests) {
+			if (r.attachTo != null) {
+				if (PENDING.contains(r.attachTo)) {
+					PANORAMAS.add(r); // its normal shot hasn't had its frame yet
+				} else {
+					takeAttached(mc, r);
+				}
+				continue;
+			}
 			int width = SmartShotsConfig.get().panoramaWidth;
 			int renderSize;
 			try {
@@ -237,6 +328,42 @@ public final class CaptureService {
 				continue;
 			}
 			analyzed(mc, r);
+		}
+	}
+
+	/** The panorama of a normal shot: no analysis of its own, handed to the shot's {@link Attach}. */
+	private static void takeAttached(Minecraft mc, Request r) {
+		Attach attach = r.attachTo.attach;
+		int width = SmartShotsConfig.get().panoramaWidth;
+		float fov = r.attachTo.viewFov > 0 ? r.attachTo.viewFov : mc.options.fov().get();
+		int vw = mc.getWindow().getWidth();
+		int vh = mc.getWindow().getHeight();
+		try {
+			PanoramaCapture.take(mc, r.meta, false, faces -> {
+				if (faces == null) {
+					attach.pano(null, 0, 0, null);
+					return;
+				}
+				int size = PanoramaCapture.faceSize(width);
+				java.util.concurrent.CompletableFuture
+					.supplyAsync(() -> PanoramaCapture.stitch(faces, faceRender(faces, size), width))
+					.whenComplete((px, error) -> {
+						if (error != null) {
+							SmartShots.LOGGER.warn("Couldn't stitch the panorama", error);
+							attach.pano(null, 0, 0, null);
+							return;
+						}
+						Panorama.Info info = new Panorama.Info();
+						info.fov = fov;
+						info.viewWidth = vw;
+						info.viewHeight = vh;
+						info.yaw = r.meta.yaw;
+						attach.pano(px, width, width / 2, info);
+					});
+			});
+		} catch (Exception e) {
+			SmartShots.LOGGER.warn("Panorama capture failed", e);
+			attach.pano(null, 0, 0, null);
 		}
 	}
 
@@ -322,6 +449,7 @@ public final class CaptureService {
 				continue;
 			}
 			r.analyzed = true;
+			r.viewFov = (float) Math.toDegrees(2 * Math.atan(1 / Math.max(1e-4, projection.m11())));
 			try {
 				if (SmartShotsConfig.get().sceneAnalysis) {
 					long start = System.nanoTime();
@@ -429,8 +557,13 @@ public final class CaptureService {
 				if (fallback) {
 					r.frameArrived = true;
 					cleanReady(mc, r);
-				} else if (r.mask != null) {
-					r.mask.cancel();
+				} else {
+					if (r.mask != null) {
+						r.mask.cancel();
+					}
+					if (r.attach != null) {
+						r.attach.file(null);
+					}
 				}
 			}
 		}
@@ -478,6 +611,9 @@ public final class CaptureService {
 			if (r.mask != null) {
 				r.mask.cancel();
 			}
+			if (r.attach != null) {
+				r.attach.file(null);
+			}
 			mc.execute(() -> mc.gui.hud.getChat().addClientSystemMessage(
 				Component.translatable("screenshot.failure", "readback failed")));
 			return;
@@ -491,11 +627,17 @@ public final class CaptureService {
 					// The PNG may be smaller than the frame the mask is built from.
 					r.mask.onSaved(saved.file(), saved.meta().width, saved.meta().height);
 				}
+				if (r.attach != null) {
+					r.attach.file(saved.file());
+				}
 				mc.execute(() -> onSaved(mc, saved));
 			},
 			error -> {
 				if (r.mask != null) {
 					r.mask.cancel();
+				}
+				if (r.attach != null) {
+					r.attach.file(null);
 				}
 				mc.execute(() -> mc.gui.hud.getChat().addClientSystemMessage(
 					Component.translatable("screenshot.failure", error.getMessage())));

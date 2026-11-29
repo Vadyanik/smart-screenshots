@@ -287,7 +287,7 @@ public final class Query {
 			case MET -> t.values.isEmpty() ? d.trigger == Trigger.NEW_PLAYER : any(met(d.tags), t.values);
 			case ITEM -> any(d.items, t.values);
 			case FAV -> shot.meta.favorite;
-			case PANORAMA -> shot.meta.panorama != null;
+			case PANORAMA -> shot.meta.panorama != null || shot.meta.attachedPanorama != null;
 			case HAS_PLAYERS -> !d.players.isEmpty();
 			case PLAYER -> any(d.players, t.values);
 			case BLOCK -> any(d.blocks, t.values);

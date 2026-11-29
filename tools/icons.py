@@ -960,4 +960,16 @@ ui('viewfinder', [
     'WWW...WWW',
 ])
 
+ui('fov_frame', [
+    'WW.W.W.WW',
+    'W.......W',
+    '.........',
+    'W..WWW..W',
+    '...W.W...',
+    'W..WWW..W',
+    '.........',
+    'W.......W',
+    'WW.W.W.WW',
+])
+
 print("ok")

@@ -23,6 +23,20 @@ public final class Panorama {
 		/** Window size at capture time (aspect of the normal view). */
 		public int viewWidth = 1920;
 		public int viewHeight = 1080;
+		/**
+		 * Minecraft yaw the panorama is centered on. Panoramas attached to a normal shot are taken a
+		 * moment after it, so this can differ a little from the shot's own yaw. Null on old shots.
+		 */
+		public Float yaw;
+	}
+
+	/** Where the panorama attached to a normal shot lives: {@code .smartshots/<name>.360.png}. */
+	public static Path sidecar(Path shot) {
+		return ShotMask.dataDir(shot).resolve(shot.getFileName().toString() + ".360.png");
+	}
+
+	public static boolean hasAttached(ShotMeta meta) {
+		return meta != null && meta.attachedPanorama != null;
 	}
 
 	public static final String TAG = "panorama";
@@ -162,6 +176,27 @@ public final class Panorama {
 		return out;
 	}
 
+	/**
+	 * Direction (panorama frame, normalized) through point {@code nx, ny} (-1..1, y up) of a view
+	 * at {@code yaw / pitch} with vertical FOV {@code vfov} and {@code aspect}.
+	 */
+	public static double[] viewDir(double yaw, double pitch, double vfov, double aspect, double nx, double ny) {
+		double lam = Math.toRadians(yaw);
+		double phi = Math.toRadians(-pitch);
+		double sl = Math.sin(lam);
+		double cl = Math.cos(lam);
+		double sp = Math.sin(phi);
+		double cp = Math.cos(phi);
+		double tanV = Math.tan(Math.toRadians(vfov) / 2);
+		double u = nx * tanV * aspect;
+		double v = ny * tanV;
+		double dx = cp * sl + cl * u - sp * sl * v;
+		double dy = sp + cp * v;
+		double dz = cp * cl - sl * u - sp * cl * v;
+		double n = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		return new double[]{dx / n, dy / n, dz / n};
+	}
+
 	/** Screen position (-1..1, y up) of a panorama-frame direction in a view, or null when behind or off it. */
 	public static double[] project(double dx, double dy, double dz, double yaw, double pitch, double vfov, double aspect) {
 		double lam = Math.toRadians(yaw);
@@ -201,11 +236,12 @@ public final class Panorama {
 	 * place, the view direction it really has, only the players who are in that view (when their
 	 * position is known). Edits, highlights, links and the favorite mark are not carried over.
 	 */
-	public static ShotMeta viewMeta(ShotMeta src, double yaw, double pitch, double vfov, double aspect) {
+	public static ShotMeta viewMeta(ShotMeta src, double centerYaw, double yaw, double pitch, double vfov, double aspect) {
 		ShotMeta m = Json.GSON.fromJson(Json.GSON.toJson(src), ShotMeta.class);
 		m.panorama = null;
+		m.attachedPanorama = null;
 		m.tags.remove(TAG);
-		m.yaw = (float) wrap(src.yaw + yaw);
+		m.yaw = (float) wrap(centerYaw + yaw);
 		m.pitch = (float) pitch;
 		m.edits = new java.util.ArrayList<>();
 		m.highlights = new java.util.ArrayList<>();
@@ -222,7 +258,7 @@ public final class Panorama {
 			if (p == null) {
 				continue; // old data: can't tell, keep
 			}
-			double[] d = toFrame(p[0] - src.x, p[1] + 0.9 - (src.y + eye), p[2] - src.z, src.yaw);
+			double[] d = toFrame(p[0] - src.x, p[1] + 0.9 - (src.y + eye), p[2] - src.z, (float) centerYaw);
 			double[] s = project(d[0], d[1], d[2], yaw, pitch, vfov, aspect);
 			if (s == null || Math.abs(s[0]) > 1.05 || Math.abs(s[1]) > 1.1) {
 				gone.add(nick);
@@ -257,8 +293,7 @@ public final class Panorama {
 	 * Size of a view saved as a shot: the window's aspect, and as tall as the window was but not
 	 * much taller than the panorama's own detail at that FOV (more would only be blur).
 	 */
-	public static int[] viewSize(ShotMeta src, int panoHeight, double vfov) {
-		Info i = src.panorama;
+	public static int[] viewSize(Info i, int panoHeight, double vfov) {
 		int wh = i != null && i.viewHeight > 0 ? i.viewHeight : 1080;
 		double aspect = i != null && i.viewWidth > 0 && i.viewHeight > 0 ? i.viewWidth / (double) i.viewHeight : 16 / 9.0;
 		int detail = (int) Math.round(vfov / 180 * panoHeight * 1.5);

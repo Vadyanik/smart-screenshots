@@ -96,6 +96,11 @@ public class ShotMeta {
 
 	/** 360° panorama (equirectangular image, see {@link Panorama}); null on normal shots. */
 	public Panorama.Info panorama;
+	/**
+	 * A 360° panorama taken together with this normal shot ({@link Panorama#sidecar}); its
+	 * {@code fov} / view size describe this shot's view, so the viewer can frame it. Null when none.
+	 */
+	public Panorama.Info attachedPanorama;
 
 	public boolean favorite;
 	public String note = "";

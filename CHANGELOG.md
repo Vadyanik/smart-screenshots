@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.21.0+mc26.3
+- Panorama per shot type (settings, "Panoramas"): off, shot + 360°, or 360° only, separately for auto,
+  new players, fans, balance, advancements and F2. "Shot + 360°" saves the normal shot of your view and a
+  panorama of the same moment as one gallery entry: the viewer opens the normal shot, the globe button (P)
+  switches to the panorama, where a gold frame shows what you were looking at (frame button / R toggles it).
+- Pause menu gallery button: by default a preview of your latest shot in the top right corner, or a plain
+  icon button. Look, size and position are set in a small editor (settings → "Gallery button: look and
+  place"): drag it over the real pause menu, mouse wheel for size, arrow keys to nudge, panorama button
+  on / off.
+
 ## 1.20.0+mc26.3
 - Every hotkey can be changed in the mod settings (section "Hotkeys"): in-game keys (gallery, panorama,
   vanilla screenshot, auto on/off, copy / share last) and the keys of the gallery, viewer, editor, players

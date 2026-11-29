@@ -57,10 +57,24 @@ public final class SmartShotsConfig {
 	/** Ids of the built-in blocked places (server lobbies) the user turned back on. */
 	public java.util.List<String> meetBuiltinOff = new java.util.ArrayList<>();
 
-	/** Which automatic shots are 360° panoramas (see storage.Panorama). */
+	/** Before 1.21: which automatic shots were panoramas. Read once into {@link #panoramaModes}. */
 	public PanoramaAuto panoramaAuto = PanoramaAuto.OFF;
-	/** F2 takes a panorama instead of a normal shot (the panorama key always does). */
+	/** Before 1.21: F2 took panoramas. Read once into {@link #panoramaModes}. */
 	public boolean panoramaManual = false;
+	/** Trigger id -> whether its shots are normal, normal + attached panorama, or panorama only. */
+	public java.util.Map<String, PanoramaMode> panoramaModes;
+
+	/** Pause menu gallery button: last shot preview or a plain icon button. */
+	public PauseStyle pauseButtonStyle = PauseStyle.PREVIEW;
+	/** Position inside the free screen area, 0..1 (0 = left / top, 1 = right / bottom). */
+	public float pauseButtonX = 1f;
+	public float pauseButtonY = 0f;
+	/** Width of the preview, GUI pixels (height is 9/16 of it). */
+	public int pauseButtonPreviewW = 110;
+	/** Side of the icon button, GUI pixels. */
+	public int pauseButtonIconSize = 20;
+	/** A small panorama button next to the gallery button. */
+	public boolean pauseButtonPanorama = true;
 	/** Width of a panorama image; the height is half of it. One of {@code Panorama.WIDTHS}. */
 	public int panoramaWidth = 4096;
 
@@ -130,6 +144,15 @@ public final class SmartShotsConfig {
 	public enum Notify { NONE, TOAST, CHAT }
 
 	public enum PanoramaAuto { OFF, INTERVAL, ALL }
+
+	public enum PanoramaMode { OFF, BOTH, ONLY }
+
+	public enum PauseStyle { PREVIEW, ICON }
+
+	public PanoramaMode panoramaMode(dev.vadyanik.smartshots.storage.Trigger t) {
+		PanoramaMode m = panoramaModes.get(t.id);
+		return m == null ? PanoramaMode.OFF : m;
+	}
 
 	public enum CopyOnCapture { OFF, IMAGE, FILE, LINK }
 
@@ -215,6 +238,25 @@ public final class SmartShotsConfig {
 		if (meetBuiltinOff == null) {
 			meetBuiltinOff = new java.util.ArrayList<>();
 		}
+		if (panoramaModes == null) {
+			panoramaModes = new java.util.LinkedHashMap<>();
+			PanoramaMode auto = panoramaAuto == null || panoramaAuto == PanoramaAuto.OFF ? PanoramaMode.OFF : PanoramaMode.ONLY;
+			PanoramaMode others = panoramaAuto == PanoramaAuto.ALL ? PanoramaMode.ONLY : PanoramaMode.OFF;
+			panoramaModes.put("manual", panoramaManual ? PanoramaMode.ONLY : PanoramaMode.OFF);
+			panoramaModes.put("auto", auto);
+			panoramaModes.put("advancement", others);
+			panoramaModes.put("new_player", others);
+			panoramaModes.put("fan", others);
+			panoramaModes.put("balance", others);
+		}
+		panoramaModes.values().removeIf(java.util.Objects::isNull);
+		if (pauseButtonStyle == null) {
+			pauseButtonStyle = PauseStyle.PREVIEW;
+		}
+		pauseButtonX = Math.clamp(pauseButtonX, 0f, 1f);
+		pauseButtonY = Math.clamp(pauseButtonY, 0f, 1f);
+		pauseButtonPreviewW = Math.clamp(pauseButtonPreviewW, 48, 240);
+		pauseButtonIconSize = Math.clamp(pauseButtonIconSize, 14, 48);
 		if (hotkeys == null) {
 			hotkeys = new java.util.LinkedHashMap<>();
 		}

@@ -52,6 +52,11 @@ final class PanoramaCapture {
 	 * @return the render size of a face
 	 */
 	static int take(Minecraft mc, ShotMeta meta, Consumer<int[][]> onFaces) {
+		return take(mc, meta, SmartShotsConfig.get().sceneAnalysis, onFaces);
+	}
+
+	/** {@code analyze} false: no scene analysis (a panorama attached to a normal shot that has its own). */
+	static int take(Minecraft mc, ShotMeta meta, boolean analyze, Consumer<int[][]> onFaces) {
 		SmartShotsConfig cfg = SmartShotsConfig.get();
 		int face = faceSize(cfg.panoramaWidth);
 		int render = Math.min(MAX_RENDER, face * 2);
@@ -77,7 +82,6 @@ final class PanoramaCapture {
 		info.viewWidth = ow;
 		info.viewHeight = oh;
 		meta.panorama = info;
-		boolean analyze = cfg.sceneAnalysis;
 		List<ShotMeta> faces = new ArrayList<>();
 
 		int[][] pixels = new int[6][];
@@ -154,6 +158,7 @@ final class PanoramaCapture {
 		}
 		meta.yaw = yRot;
 		meta.pitch = xRot;
+		info.yaw = yRot;
 		meta.thirdPerson = false;
 		if (!meta.tags.contains(Panorama.TAG)) {
 			meta.tags.add(Panorama.TAG);

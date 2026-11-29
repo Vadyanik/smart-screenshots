@@ -52,6 +52,8 @@ public class ViewerScreen extends Screen {
 	private static boolean showInfo = true;
 	/** Panoramas open as a sphere you can look around in; off = the flat equirectangular image. */
 	private static boolean sphere = true;
+	/** A normal shot with an attached panorama shows the panorama (off on every new shot). */
+	private boolean attachedOn;
 	private PanoramaView pano;
 	/** The "150 %" pill {x, y, w, h} (click resets the zoom), null when not shown. */
 	private int @Nullable [] zoomPill;
@@ -157,13 +159,20 @@ public class ViewerScreen extends Screen {
 			b -> openNote()));
 		x -= 22;
 		favButton = addRenderableWidget(FlatButton.icon(x, 6, Ui.STAR_EMPTY, Hotkey.VIEWER_FAVORITE.tooltip("smartshots.viewer.favorite"), b -> toggleFavorite()));
-		if (isPano()) {
+		if (hasSphere()) {
 			x -= 22;
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.VIEWFINDER, Hotkey.VIEWER_SAVE_VIEW.tooltip("smartshots.viewer.save_view"),
-				b -> saveView(minecraft.hasShiftDown())));
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.VIEWFINDER, Hotkey.VIEWER_SAVE_VIEW.tooltip(
+					isPano() ? "smartshots.viewer.save_view" : "smartshots.viewer.save_view_attached"),
+				b -> saveView(isPano() && minecraft.hasShiftDown())));
+			if (!isPano() && attachedOn) {
+				x -= 22;
+				addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.FOV_FRAME, Hotkey.VIEWER_FRAME.tooltip("smartshots.viewer.fov_frame"),
+					b -> toggleFrame()).setSelected(PanoramaView.showFrame));
+			}
 			x -= 22;
-			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.PANORAMA, Hotkey.VIEWER_SPHERE.tooltip("smartshots.viewer.sphere"),
-				b -> toggleSphere()).setSelected(sphere));
+			addRenderableWidget(FlatButton.icon(x, 6, SmartIcons.PANORAMA, Hotkey.VIEWER_SPHERE.tooltip(
+					isPano() ? "smartshots.viewer.sphere" : "smartshots.viewer.attached"),
+				b -> toggleSphere()).setSelected(sphereActive()));
 		}
 		updateFavButton();
 	}
@@ -174,17 +183,39 @@ public class ViewerScreen extends Screen {
 		return !shots.isEmpty() && Panorama.is(shot().meta);
 	}
 
-	/** The look-around view of the current shot, or null when it isn't a panorama or the flat view is on. */
+	/** A normal shot that has a panorama taken with it. */
+	private boolean hasAttached() {
+		return !shots.isEmpty() && !isPano() && Panorama.hasAttached(shot().meta);
+	}
+
+	/** Something to look around in: a panorama shot or an attached panorama. */
+	private boolean hasSphere() {
+		return isPano() || hasAttached();
+	}
+
+	/** The look-around view is on screen now. */
+	private boolean sphereActive() {
+		return isPano() ? sphere : hasAttached() && attachedOn;
+	}
+
+	/** The look-around view of the current shot, or null when there is none or the image is shown. */
 	private PanoramaView pano() {
-		if (!sphere || !isPano()) {
+		if (!sphereActive()) {
 			releasePano();
 			return null;
 		}
-		if (pano == null || !pano.file().equals(shot().file)) {
+		Library.Shot s = shot();
+		java.nio.file.Path f = isPano() ? s.file : Panorama.sidecar(s.file);
+		if (pano == null || !pano.file().equals(f)) {
 			releasePano();
-			pano = new PanoramaView(shot().file, shot().meta);
+			pano = isPano() ? new PanoramaView(f, s.meta) : new PanoramaView(f, s.meta, s.meta.attachedPanorama, true);
 		}
 		return pano;
+	}
+
+	private void toggleFrame() {
+		PanoramaView.showFrame = !PanoramaView.showFrame;
+		rebuildWidgets();
 	}
 
 	private void releasePano() {
@@ -204,7 +235,11 @@ public class ViewerScreen extends Screen {
 	}
 
 	private void toggleSphere() {
-		sphere = !sphere;
+		if (isPano()) {
+			sphere = !sphere;
+		} else if (hasAttached()) {
+			attachedOn = !attachedOn;
+		}
 		resetView();
 		rebuildWidgets();
 	}
@@ -220,13 +255,18 @@ public class ViewerScreen extends Screen {
 	 * {@code replace} (Shift) the panorama is deleted afterwards, after a confirmation.
 	 */
 	public void saveView(boolean replace) {
-		if (!isPano() || savingView) {
+		if (!hasSphere() || savingView) {
 			return;
 		}
+		replace &= isPano(); // a normal shot with an attached panorama is never replaced
 		PanoramaView pv = pano();
 		if (pv == null) {
 			// Flat view: switch to the sphere first, so the user sees what gets saved.
-			sphere = true;
+			if (isPano()) {
+				sphere = true;
+			} else {
+				attachedOn = true;
+			}
 			rebuildWidgets();
 			status(Component.translatable("smartshots.pano.pick_view"), true);
 			return;
@@ -257,8 +297,8 @@ public class ViewerScreen extends Screen {
 		double yaw = pv.yaw;
 		double pitch = pv.pitch;
 		double fov = pv.fov;
-		int[] size = Panorama.viewSize(src.meta, sh, fov);
-		ShotMeta meta = Panorama.viewMeta(src.meta, yaw, pitch, fov, size[0] / (double) size[1]);
+		int[] size = Panorama.viewSize(pv.info(), sh, fov);
+		ShotMeta meta = Panorama.viewMeta(src.meta, pv.centerYaw(), yaw, pitch, fov, size[0] / (double) size[1]);
 		if (replace) {
 			meta.favorite = src.meta.favorite;
 		}
@@ -511,11 +551,9 @@ public class ViewerScreen extends Screen {
 		if (shots.isEmpty()) {
 			return;
 		}
-		boolean wasPano = isPano();
 		index = Math.floorMod(index + delta, shots.size());
-		if (wasPano != isPano()) {
-			rebuildWidgets();
-		}
+		attachedOn = false; // every shot opens as the photo
+		rebuildWidgets();
 		resetView();
 		pendingPick = null;
 		updateFavButton();
@@ -1283,7 +1321,7 @@ public class ViewerScreen extends Screen {
 		if (pressOnImage && !pressMoved && Math.hypot(event.x() - pressX, event.y() - pressY) > DRAG_SLOP) {
 			pressMoved = true;
 		}
-		if (dragging && pano != null && sphere && isPano()) {
+		if (dragging && pano != null && sphereActive()) {
 			pano.drag(dx, dy, height - (TOP_H + 4) - 10);
 			return true;
 		}
@@ -1375,9 +1413,11 @@ public class ViewerScreen extends Screen {
 			Blaze3D.openPath(shot().file.getParent());
 		} else if (Hotkey.VIEWER_RESET.matches(event)) {
 			resetLook();
-		} else if (Hotkey.VIEWER_SPHERE.matches(event) && isPano()) {
+		} else if (Hotkey.VIEWER_FRAME.matches(event) && hasAttached() && attachedOn) {
+			toggleFrame();
+		} else if (Hotkey.VIEWER_SPHERE.matches(event) && hasSphere()) {
 			toggleSphere();
-		} else if (Hotkey.VIEWER_SAVE_VIEW.matches(event) && isPano()) {
+		} else if (Hotkey.VIEWER_SAVE_VIEW.matches(event) && hasSphere()) {
 			saveView(false);
 		} else if (Hotkey.VIEWER_CONVERT.matches(event) && isPano()) {
 			saveView(true);

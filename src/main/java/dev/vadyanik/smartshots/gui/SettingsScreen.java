@@ -71,9 +71,13 @@ public class SettingsScreen extends Screen {
 		y = add(toggle("auto_skip_idle", () -> c.autoSkipIdle, v -> c.autoSkipIdle = v), y);
 
 		y = section(y, "smartshots.settings.section.panorama");
-		y = add(new ChoiceRow<>(colX, colW, "panorama_auto", SmartShotsConfig.PanoramaAuto.values(),
-			() -> c.panoramaAuto, v -> c.panoramaAuto = v), y);
-		y = add(toggle("panorama_manual", () -> c.panoramaManual, v -> c.panoramaManual = v), y);
+		for (dev.vadyanik.smartshots.storage.Trigger t : new dev.vadyanik.smartshots.storage.Trigger[]{
+			dev.vadyanik.smartshots.storage.Trigger.AUTO, dev.vadyanik.smartshots.storage.Trigger.NEW_PLAYER,
+			dev.vadyanik.smartshots.storage.Trigger.FAN, dev.vadyanik.smartshots.storage.Trigger.BALANCE,
+			dev.vadyanik.smartshots.storage.Trigger.ADVANCEMENT, dev.vadyanik.smartshots.storage.Trigger.MANUAL}) {
+			y = add(new ChoiceRow<>(colX, colW, "panorama_mode_" + t.id, SmartShotsConfig.PanoramaMode.values(),
+				() -> c.panoramaMode(t), v -> c.panoramaModes.put(t.id, v)), y);
+		}
 		y = add(choiceSlider("panorama_width", dev.vadyanik.smartshots.storage.Panorama.WIDTHS, c.panoramaWidth,
 			w -> w + " × " + w / 2, v -> c.panoramaWidth = v), y);
 
@@ -143,6 +147,8 @@ public class SettingsScreen extends Screen {
 		y = add(toggle("separate_dimensions", () -> c.separateDimensions, v -> c.separateDimensions = v), y);
 		y = add(toggle("scene_analysis", () -> c.sceneAnalysis, v -> c.sceneAnalysis = v), y);
 		y = add(toggle("pause_button", () -> c.pauseMenuButton, v -> c.pauseMenuButton = v), y);
+		y = add(toggle("pause_panorama", () -> c.pauseButtonPanorama, v -> c.pauseButtonPanorama = v), y);
+		y = add(new PauseLayoutRow(colX, colW, this), y);
 		y = add(toggle("middle_click_profile", () -> c.middleClickProfile, v -> c.middleClickProfile = v), y);
 
 		y = section(y, "smartshots.settings.section.storage");
@@ -836,6 +842,35 @@ public class SettingsScreen extends Screen {
 			int textW = px - x - 16;
 			g.text(font, Ui.ellipsize(font, getMessage().getString(), textW), x + 8, y + 6, Theme.TEXT, false);
 			String line = url.isBlank() ? Component.translatable("smartshots.settings.custom_upload.none").getString() : url;
+			g.text(font, Ui.ellipsize(font, line, textW), x + 8, y + 17, Theme.TEXT_FAINT, false);
+			Ui.rect(g, px, y + 7, pw, 16, Theme.SURFACE_3);
+			g.text(font, pill, px + 8, y + 11, Theme.TEXT, false);
+		}
+	}
+
+	private static final class PauseLayoutRow extends net.minecraft.client.gui.components.Button {
+		PauseLayoutRow(int x, int w, Screen parent) {
+			super(x, 0, w, 30, Component.translatable("smartshots.settings.pause_layout"),
+				b -> Minecraft.getInstance().gui.setScreen(new PauseLayoutScreen(parent)), DEFAULT_NARRATION);
+			setTooltip(Tooltip.create(Component.translatable("smartshots.settings.pause_layout.tooltip")));
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+			var font = Minecraft.getInstance().font;
+			int x = getX();
+			int y = getY();
+			int w = getWidth();
+			if (isHoveredOrFocused()) {
+				Ui.rect(g, x, y, w, getHeight(), Theme.HOVER);
+			}
+			String pill = Component.translatable("smartshots.settings.pause_layout.open").getString();
+			int pw = font.width(pill) + 16;
+			int px = x + w - 8 - pw;
+			int textW = px - x - 16;
+			g.text(font, Ui.ellipsize(font, getMessage().getString(), textW), x + 8, y + 6, Theme.TEXT, false);
+			String line = Component.translatable("smartshots.pause_editor.style."
+				+ (SmartShotsConfig.get().pauseButtonStyle == SmartShotsConfig.PauseStyle.PREVIEW ? "preview" : "icon")).getString();
 			g.text(font, Ui.ellipsize(font, line, textW), x + 8, y + 17, Theme.TEXT_FAINT, false);
 			Ui.rect(g, px, y + 7, pw, 16, Theme.SURFACE_3);
 			g.text(font, pill, px + 8, y + 11, Theme.TEXT, false);
