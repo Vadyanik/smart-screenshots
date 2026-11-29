@@ -20,12 +20,12 @@ public final class BalanceMigration {
 	/** Main thread, with a freshly scanned library. Returns how many shots changed. */
 	public static int run(Library lib) {
 		SmartShotsConfig cfg = SmartShotsConfig.get();
-		if (cfg.balanceMigrated || lib == null) {
+		if (cfg.balanceMigrated2 || lib == null) {
 			return 0;
 		}
-		cfg.balanceMigrated = true;
+		cfg.balanceMigrated2 = true;
 		SmartShotsConfig.save();
-		int n = 0;
+		List<java.nio.file.Path> files = new ArrayList<>();
 		for (Library.Shot s : lib.shots) {
 			ShotMeta m = s.meta;
 			if (s.pack != null || m.trigger() != Trigger.FAN || m.time < SINCE || anyFan(m.tags)) {
@@ -33,11 +33,11 @@ public final class BalanceMigration {
 			}
 			convert(m);
 			s.refreshDoc();
-			ScreenshotStore.updateMeta(s.file, BalanceMigration::convert, () -> {
-			});
-			n++;
+			files.add(s.file);
 		}
-		return n;
+		// One write per folder: per-shot writes of a big folder kept new shots from saving for minutes.
+		ScreenshotStore.updateMetas(files, BalanceMigration::convert);
+		return files.size();
 	}
 
 	private static boolean anyFan(List<String> tags) {

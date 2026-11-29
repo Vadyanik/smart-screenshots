@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.1+mc26.3
+- Fixed: no screenshots got saved (F2, auto, players) for minutes after opening the gallery for the first
+  time on 1.20+. Moving old balance shots to their own type rewrote a folder's whole metadata file once per
+  shot, and new shots waited in line behind it. Now it's one write per folder; it runs once more to finish
+  the shots a cut-off first run left as "fan".
+
 ## 1.22.0+mc26.3
 - The main menu button now has its own place, separate from the pause menu one (settings → "Main menu
   button: place"): drag it anywhere over the title screen, or press Default to put it back next to the

@@ -81,8 +81,12 @@ public final class SmartShotsConfig {
 	/** Rebound keys of the mod's screens, see {@link Hotkey} (missing = default). */
 	public java.util.Map<String, String> hotkeys = new java.util.LinkedHashMap<>();
 
-	/** Old balance shots (saved as "fan" before 1.20) were moved to their own type. */
-	public boolean balanceMigrated = false;
+	/**
+	 * Old balance shots (saved as "fan" before 1.20) were moved to their own type. Versions
+	 * 1.20.0–1.22.0 did that one shot at a time and could be cut off by quitting, so it runs again
+	 * once (it only touches shots still left as "fan").
+	 */
+	public boolean balanceMigrated2 = false;
 
 	/** Record visible blocks / entities / players for search. */
 	public boolean sceneAnalysis = true;

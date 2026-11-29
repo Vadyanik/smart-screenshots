@@ -264,6 +264,36 @@ public final class ScreenshotStore {
 		});
 	}
 
+	/**
+	 * Many {@link #updateMeta(Path, Consumer, Runnable)} at once: one read and one write per folder
+	 * (a folder's metadata file can be tens of MB; rewriting it per shot clogs the IO thread that
+	 * new shots are saved on).
+	 */
+	public static void updateMetas(java.util.Collection<Path> files, Consumer<ShotMeta> change) {
+		Map<Path, java.util.List<Path>> byDir = new java.util.LinkedHashMap<>();
+		for (Path f : files) {
+			byDir.computeIfAbsent(f.getParent(), d -> new java.util.ArrayList<>()).add(f);
+		}
+		byDir.forEach((dir, list) -> IO.execute(() -> {
+			try {
+				Map<String, ShotMeta> shots = Json.readShots(dir);
+				boolean changed = false;
+				for (Path f : list) {
+					ShotMeta meta = shots.get(f.getFileName().toString());
+					if (meta != null) {
+						change.accept(meta);
+						changed = true;
+					}
+				}
+				if (changed) {
+					Json.write(dir.resolve(SHOTS_FILE), shots);
+				}
+			} catch (Exception e) {
+				SmartShots.LOGGER.warn("Couldn't update metadata in {}", dir, e);
+			}
+		}));
+	}
+
 	public static void delete(Path file, Runnable after) {
 		IO.execute(() -> {
 			try {
