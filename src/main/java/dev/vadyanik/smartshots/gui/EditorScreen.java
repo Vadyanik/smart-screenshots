@@ -9,6 +9,7 @@ import dev.vadyanik.smartshots.share.ShareService;
 import dev.vadyanik.smartshots.storage.EditOp;
 import dev.vadyanik.smartshots.storage.EditRenderer;
 import dev.vadyanik.smartshots.storage.Library;
+import dev.vadyanik.smartshots.storage.Panorama;
 import dev.vadyanik.smartshots.storage.ScreenshotStore;
 import dev.vadyanik.smartshots.storage.ShotBaker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -167,10 +168,127 @@ public class EditorScreen extends Screen {
 		super(Component.translatable("smartshots.editor.title"));
 		this.viewer = viewer;
 		this.shot = shot;
+		this.pano = null;
+		this.canvas = null;
 		if (shot.meta.edits == null) {
 			shot.meta.edits = new ArrayList<>();
 		}
 		this.ops = shot.meta.edits;
+	}
+
+	// ------------------------------------------------------------------ panoramas
+
+	/**
+	 * Editing a 360° panorama: {@code file} is the panorama (the shot itself, or the one attached to
+	 * it), {@code info} its description; the editor opens looking at {@code yaw / pitch / fov}.
+	 */
+	public record PanoTarget(Path file, boolean attached, Panorama.Info info, double yaw, double pitch, double fov) {
+	}
+
+	/** Null on normal shots. */
+	private final PanoTarget pano;
+	private final PanoramaCanvas canvas;
+	/**
+	 * Panorama mode: every edit of the panorama, while {@link #ops} holds only the ones drawn in
+	 * the current {@link #view} ({yaw, pitch, fov, aspect}); those are edited like a normal image.
+	 */
+	private List<EditOp> all;
+	private float[] view;
+	private float[] homeView;
+	private boolean looking;
+	/** "Edits in other views" pills {x, y, w, h, index} drawn last frame. */
+	private final List<int[]> viewPills = new ArrayList<>();
+	private static final Textures.Tex NONE = new Textures.Tex();
+
+	public EditorScreen(ViewerScreen viewer, Library.Shot shot, PanoTarget target) {
+		super(Component.translatable("smartshots.editor.title_pano"));
+		this.viewer = viewer;
+		this.shot = shot;
+		this.pano = target;
+		List<EditOp> list = target.attached()
+			? target.info() != null ? target.info().edits : null
+			: shot.meta.edits;
+		this.all = list != null ? list : new ArrayList<>();
+		this.ops = new ArrayList<>();
+		this.canvas = new PanoramaCanvas(target.file(), target.attached()
+			? target.info() != null ? target.info().highlights : null
+			: shot.meta.highlights);
+	}
+
+	private boolean panoMode() {
+		return pano != null;
+	}
+
+	/** The ops of {@code list} drawn in the current view. */
+	private List<EditOp> layer(List<EditOp> list) {
+		List<EditOp> out = new ArrayList<>();
+		for (EditOp o : list) {
+			if (o.sameView(view)) {
+				out.add(o);
+			}
+		}
+		return out;
+	}
+
+	private List<EditOp> others() {
+		List<EditOp> out = new ArrayList<>(all.size());
+		for (EditOp o : all) {
+			if (!o.sameView(view)) {
+				out.add(o);
+			}
+		}
+		return out;
+	}
+
+	/** Stores the whole panorama edit list where it belongs. */
+	private void storeAll(List<EditOp> list) {
+		all = list;
+		if (pano.attached()) {
+			if (pano.info() != null) {
+				pano.info().edits = list;
+			}
+		} else {
+			shot.meta.edits = list;
+		}
+	}
+
+	/** Looks somewhere else: the edits of the old view stay where they are, the new view starts with its own. */
+	private void setView(float[] next) {
+		commitText();
+		draft = null;
+		moving = null;
+		view = next;
+		ops = layer(all);
+	}
+
+	private float viewAspect() {
+		int[] a = area();
+		return a[2] / (float) Math.max(1, a[3]);
+	}
+
+	/** Turns the view by a mouse drag of {@code dx, dy} GUI pixels. */
+	private void lookBy(double dx, double dy) {
+		float[] r = imageRectFor(view[3]);
+		double perPixel = view[2] / Math.max(1, r[3]);
+		float yaw = (float) Mth.wrapDegrees(view[0] - dx * perPixel);
+		float pitch = (float) Mth.clamp(view[1] - dy * perPixel, -90, 90);
+		setView(new float[]{yaw, pitch, view[2], view[3]});
+	}
+
+	private void zoomView(double scroll) {
+		float fov = (float) Mth.clamp(view[2] * Math.pow(0.9, scroll), Panorama.MIN_FOV, Panorama.MAX_FOV);
+		setView(new float[]{view[0], view[1], fov, view[3]});
+	}
+
+	/** Distinct views of the edits, in the order they were first drawn. */
+	private List<float[]> editViews() {
+		List<float[]> out = new ArrayList<>();
+		for (EditOp o : all) {
+			if (o.inView() && out.stream().noneMatch(o::sameView)) {
+				out.add(o.v);
+			}
+		}
+		return out;
 	}
 
 	private static float size(Tool t) {
@@ -183,17 +301,41 @@ public class EditorScreen extends Screen {
 
 	// ------------------------------------------------------------------ layout
 
+	/** Tools on offer: on a panorama no crop, filter or spotlight (they belong to a flat image). */
+	private Tool[] tools() {
+		if (!panoMode()) {
+			return Tool.values();
+		}
+		return java.util.Arrays.stream(Tool.values())
+			.filter(t -> t != Tool.CROP && t != Tool.FILTER && t != Tool.SPOTLIGHT)
+			.toArray(Tool[]::new);
+	}
+
 	@Override
 	protected void init() {
 		toolButtons.clear();
+		if (panoMode()) {
+			if (tool == Tool.CROP || tool == Tool.FILTER || tool == Tool.SPOTLIGHT) {
+				tool = Tool.ARROW;
+			}
+			float aspect = viewAspect();
+			if (view == null) {
+				homeView = new float[]{(float) pano.yaw(), (float) pano.pitch(), (float) pano.fov(), aspect};
+				setView(homeView);
+			} else if (view[3] != aspect && ops.isEmpty()) {
+				setView(new float[]{view[0], view[1], view[2], aspect});
+			}
+		}
 		addRenderableWidget(new FlatButton(6, 4, 20, 20, Component.translatable("smartshots.editor.done"), Ui.ARROW_LEFT,
 			FlatButton.Style.GHOST, false, b -> onClose()));
 		int x = width - 6 - 64;
 		FlatButton done = addRenderableWidget(FlatButton.text(x, 4, 64, Component.translatable("smartshots.editor.done"), FlatButton.Style.ACCENT, b -> onClose()));
 		done.setTooltip(Tooltip.create(Hotkey.EDITOR_DONE.tooltip("smartshots.editor.done")));
 		x -= 24;
-		addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.SHARE, Hotkey.EDITOR_SHARE.tooltip("smartshots.editor.share"), b -> share()));
-		x -= 22;
+		if (!panoMode() || !pano.attached()) {
+			addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.SHARE, Hotkey.EDITOR_SHARE.tooltip("smartshots.editor.share"), b -> share()));
+			x -= 22;
+		}
 		addRenderableWidget(FlatButton.icon(x, 4, Ui.COPY, Hotkey.EDITOR_COPY.tooltip("smartshots.editor.copy"), b -> copy()));
 		x -= 22;
 		addRenderableWidget(FlatButton.icon(x, 4, Ui.CHECK, Hotkey.EDITOR_SAVE.tooltip("smartshots.editor.save"), b -> save()));
@@ -204,13 +346,11 @@ public class EditorScreen extends Screen {
 		x -= 22;
 		undoButton = addRenderableWidget(FlatButton.icon(x, 4, SmartIcons.UNDO, Hotkey.EDITOR_UNDO.tooltip("smartshots.editor.undo"), b -> undo()));
 		x -= 34;
-		FlatButton zoomReset = addRenderableWidget(FlatButton.text(x, 4, 30, Component.literal("1:1"), FlatButton.Style.GHOST, b -> {
-			zoom = 1;
-			panX = panY = 0;
-		}));
-		zoomReset.setTooltip(Tooltip.create(Hotkey.EDITOR_ZOOM_RESET.tooltip("smartshots.hotkey.editor.zoom_reset")));
+		FlatButton zoomReset = addRenderableWidget(FlatButton.text(x, 4, 30, Component.literal("1:1"), FlatButton.Style.GHOST, b -> resetZoom()));
+		zoomReset.setTooltip(Tooltip.create(Hotkey.EDITOR_ZOOM_RESET.tooltip(panoMode()
+			? "smartshots.editor.pano.reset" : "smartshots.hotkey.editor.zoom_reset")));
 
-		Tool[] tools = Tool.values();
+		Tool[] tools = tools();
 		for (int i = 0; i < tools.length; i++) {
 			Tool t = tools[i];
 			int bx = 4 + (i % 2) * 22;
@@ -393,16 +533,76 @@ public class EditorScreen extends Screen {
 	}
 
 	private Textures.Tex tex() {
+		if (panoMode()) {
+			if (view == null) {
+				return NONE;
+			}
+			int[] a = area();
+			Textures.Tex t = canvas.tex(view, ops, others(), a[2], a[3]);
+			return t != null ? t : NONE;
+		}
 		return Textures.full(shot.file, ops);
+	}
+
+	/** Like {@link #imageRect} for an image of {@code aspect} (before it exists). */
+	private float[] imageRectFor(float aspect) {
+		int[] a = area();
+		float w = a[2];
+		float h = w / aspect;
+		if (h > a[3]) {
+			h = a[3];
+			w = h * aspect;
+		}
+		return new float[]{a[0] + (a[2] - w) / 2, a[1] + (a[3] - h) / 2, w, h};
+	}
+
+	private void resetZoom() {
+		if (panoMode()) {
+			if (homeView != null) {
+				setView(new float[]{homeView[0], homeView[1], homeView[2], viewAspect()});
+			}
+			return;
+		}
+		zoom = 1;
+		panX = panY = 0;
 	}
 
 	// ------------------------------------------------------------------ edit list
 
 	private void setOps(List<EditOp> next) {
-		ops = next;
-		shot.meta.edits = next;
+		if (panoMode()) {
+			// New ops belong to the view they were drawn in.
+			for (EditOp o : next) {
+				if (o.v == null) {
+					o.v = view;
+				}
+			}
+			List<EditOp> merged = others();
+			merged.addAll(next);
+			storeAll(merged);
+			ops = next;
+		} else {
+			ops = next;
+			shot.meta.edits = next;
+		}
 		dirty = true;
 		changedAt = System.currentTimeMillis();
+	}
+
+	/** The list undo works on: every edit of a panorama, else the shot's. */
+	private List<EditOp> undoState() {
+		return panoMode() ? all : ops;
+	}
+
+	private void restore(List<EditOp> state) {
+		if (panoMode()) {
+			storeAll(state);
+			ops = layer(state);
+			dirty = true;
+			changedAt = System.currentTimeMillis();
+		} else {
+			setOps(state);
+		}
 	}
 
 	/** A new state as one undo step. */
@@ -412,7 +612,7 @@ public class EditorScreen extends Screen {
 	}
 
 	private void pushUndo() {
-		undo.push(ops);
+		undo.push(undoState());
 		while (undo.size() > MAX_UNDO) {
 			undo.removeLast();
 		}
@@ -439,13 +639,14 @@ public class EditorScreen extends Screen {
 		commitText();
 		filterDirty = false;
 		filterUndoPushed = false;
+		List<EditOp> cur = undoState();
 		if (!undo.isEmpty()) {
-			redo.push(ops);
-			setOps(undo.pop());
-		} else if (!ops.isEmpty()) {
+			redo.push(cur);
+			restore(undo.pop());
+		} else if (!cur.isEmpty()) {
 			// Nothing from this session: undo still removes the newest operation (from an earlier edit).
-			redo.push(ops);
-			setOps(new ArrayList<>(ops.subList(0, ops.size() - 1)));
+			redo.push(cur);
+			restore(new ArrayList<>(cur.subList(0, cur.size() - 1)));
 		}
 	}
 
@@ -454,13 +655,21 @@ public class EditorScreen extends Screen {
 		filterDirty = false;
 		filterUndoPushed = false;
 		if (!redo.isEmpty()) {
-			undo.push(ops);
-			setOps(redo.pop());
+			undo.push(undoState());
+			restore(redo.pop());
 		}
 	}
 
 	private void clearAll() {
 		commitText();
+		if (panoMode()) {
+			if (!all.isEmpty()) {
+				pushUndo();
+				restore(new ArrayList<>());
+				setStatus(Component.translatable("smartshots.editor.cleared"), Theme.TEXT_DIM);
+			}
+			return;
+		}
 		if (!ops.isEmpty()) {
 			change(new ArrayList<>());
 			setStatus(Component.translatable("smartshots.editor.cleared"), Theme.TEXT_DIM);
@@ -480,10 +689,18 @@ public class EditorScreen extends Screen {
 		dirty = false;
 		Path file = shot.file;
 		ScreenshotStore.updateMeta(file, shot.meta);
-		ShotBaker.schedule(file, Highlights.mask(shot), shot.meta.highlights, ops, () -> {
-			Textures.forgetThumb(file);
-			GalleryScreen.markDirty();
-		});
+		if (panoMode()) {
+			List<String> keys = pano.attached() ? pano.info() != null ? pano.info().highlights : null : shot.meta.highlights;
+			ShotBaker.schedule(pano.file(), null, keys, all, pano.attached() ? null : () -> {
+				Textures.forgetThumb(file);
+				GalleryScreen.markDirty();
+			});
+		} else {
+			ShotBaker.schedule(file, Highlights.mask(shot), shot.meta.highlights, ops, () -> {
+				Textures.forgetThumb(file);
+				GalleryScreen.markDirty();
+			});
+		}
 		shot.refreshDoc();
 	}
 
@@ -498,11 +715,15 @@ public class EditorScreen extends Screen {
 		flush();
 		setStatus(Component.translatable("smartshots.editor.copying"), Theme.TEXT_DIM);
 		// After the IO queue, so the PNG has the latest edits.
-		ScreenshotStore.IO.execute(() -> minecraft.execute(() -> ClipboardImage.copy(shot.file, ok -> setStatus(
+		Path copied = panoMode() ? pano.file() : shot.file;
+		ScreenshotStore.IO.execute(() -> minecraft.execute(() -> ClipboardImage.copy(copied, ok -> setStatus(
 			Component.translatable(ok ? "smartshots.copy.ok" : "smartshots.copy.fail"), ok ? Theme.GREEN : Theme.DANGER))));
 	}
 
 	private void share() {
+		if (panoMode() && pano.attached()) {
+			return;
+		}
 		commitText();
 		flush();
 		ShareConfirmScreen.confirmThen(this, () -> {
@@ -518,7 +739,13 @@ public class EditorScreen extends Screen {
 			applyFilter();
 		}
 		flush();
+		if (canvas != null) {
+			canvas.release();
+		}
 		minecraft.gui.setScreen(viewer);
+		if (panoMode() && view != null) {
+			viewer.panoramaLook(view[0], view[1], view[2]); // the viewer looks where you edited
+		}
 	}
 
 	@Override
@@ -547,11 +774,27 @@ public class EditorScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
 		Textures.Tex tex = tex();
 		int[] ar = area();
-		if (tex.ready()) {
+		viewPills.clear();
+		if (panoMode() && (!tex.ready() || looking) && view != null) {
+			// Looking around (or the sharp view is on its way): a quick view of the sphere.
+			float[] r = imageRectFor(view[3]);
+			g.enableScissor(ar[0], ar[1], ar[0] + ar[2], ar[1] + ar[3]);
+			boolean shown = canvas.drawLive(g, view, Math.round(r[0]), Math.round(r[1]), Math.round(r[2]), Math.round(r[3]));
+			if (shown && tex.ready() && !looking) {
+				drawLiveOps(g, tex);
+			}
+			g.disableScissor();
+			if (!shown) {
+				g.centeredText(font, Component.translatable(canvas.failed() ? "smartshots.viewer.failed" : "smartshots.gallery.loading"),
+					ar[0] + ar[2] / 2, height / 2, canvas.failed() ? Theme.DANGER : Theme.TEXT_FAINT);
+			} else {
+				drawPanoChrome(g, r, mouseX, mouseY);
+			}
+		} else if (tex.ready()) {
 			float[] r = imageRect(tex);
 			g.enableScissor(ar[0], ar[1], ar[0] + ar[2], ar[1] + ar[3]);
 			Textures.drawStretched(g, tex, Math.round(r[0]), Math.round(r[1]), Math.round(r[0] + r[2]), Math.round(r[1] + r[3]));
-			if (Highlights.mask(shot) != null && shot.meta.highlights != null) {
+			if (!panoMode() && Highlights.mask(shot) != null && shot.meta.highlights != null) {
 				for (String key : shot.meta.highlights) {
 					Highlights.draw(g, Highlights.overlay(key, false), Math.round(r[0]), Math.round(r[1]), Math.round(r[2]), Math.round(r[3]));
 				}
@@ -577,6 +820,9 @@ public class EditorScreen extends Screen {
 			drawCrop(g, r, tex);
 			drawHover(g, r, tex, mouseX, mouseY);
 			g.disableScissor();
+			if (panoMode()) {
+				drawPanoChrome(g, r, mouseX, mouseY);
+			}
 		} else if (tex.failed()) {
 			g.centeredText(font, Component.translatable("smartshots.viewer.failed"), ar[0] + ar[2] / 2, height / 2, Theme.DANGER);
 		} else {
@@ -600,11 +846,12 @@ public class EditorScreen extends Screen {
 		} else if (dirty) {
 			g.text(font, Component.translatable("smartshots.editor.saving"), sx, 10, Theme.TEXT_FAINT, false);
 		}
-		for (int i = 0; i < toolButtons.size(); i++) {
-			toolButtons.get(i).setSelected(Tool.values()[i] == tool);
+		Tool[] shownTools = tools();
+		for (int i = 0; i < toolButtons.size() && i < shownTools.length; i++) {
+			toolButtons.get(i).setSelected(shownTools[i] == tool);
 		}
 		if (undoButton != null) {
-			undoButton.active = !undo.isEmpty() || !ops.isEmpty();
+			undoButton.active = !undo.isEmpty() || !undoState().isEmpty();
 			redoButton.active = !redo.isEmpty();
 		}
 		drawBottomBar(g, mouseX, mouseY);
@@ -613,6 +860,70 @@ public class EditorScreen extends Screen {
 			Ui.card(g, px, TOP_H + 6, 196, FILTER_KEYS.length * 30 + 2 * 30 + 32);
 		}
 		super.extractRenderState(g, mouseX, mouseY, a);
+	}
+
+	/** Ops of this view the shown image doesn't have yet, drawn live (the sharp image is on its way). */
+	private void drawLiveOps(GuiGraphicsExtractor g, Textures.Tex tex) {
+		float[] r = imageRect(tex);
+		Set<EditOp> shown = Collections.newSetFromMap(new IdentityHashMap<>());
+		shown.addAll(tex.ops);
+		for (EditOp op : ops) {
+			if (!shown.contains(op)) {
+				drawLive(g, op, r, tex);
+			}
+		}
+	}
+
+	/** Panorama: compass, FOV and the pills that jump to the views other edits were drawn in. */
+	private void drawPanoChrome(GuiGraphicsExtractor g, float[] r, int mouseX, int mouseY) {
+		int x = Math.round(r[0]) + 6;
+		int y = Math.round(r[1]) + 6;
+		double worldYaw = (pano.info() != null && pano.info().yaw != null ? pano.info().yaw : shot.meta.yaw) + view[0];
+		double heading = ((worldYaw + 180) % 360 + 360) % 360;
+		String compass = Component.translatable(Panorama.compassKey(worldYaw)).getString()
+			+ "  " + Math.round(heading) % 360 + "°   "
+			+ Component.translatable("smartshots.pano.fov", Math.round(view[2])).getString();
+		int cw = font.width(compass) + 12;
+		Ui.rect(g, x, y, cw, 14, 0xB0000000);
+		g.text(font, compass, x + 6, y + 3, Theme.TEXT, false);
+		x += cw + 6;
+		List<float[]> views = editViews();
+		if (views.isEmpty()) {
+			return;
+		}
+		String label = Component.translatable("smartshots.editor.pano.views").getString();
+		int lw = font.width(label) + 10;
+		Ui.rect(g, x, y, lw, 14, 0xB0000000);
+		g.text(font, label, x + 5, y + 3, Theme.TEXT_DIM, false);
+		x += lw + 2;
+		for (int i = 0; i < views.size() && i < 20; i++) {
+			String n = String.valueOf(i + 1);
+			int pw = Math.max(14, font.width(n) + 8);
+			boolean current = java.util.Arrays.equals(views.get(i), view);
+			boolean hover = hit(mouseX, mouseY, x, y, pw, 14);
+			Ui.rect(g, x, y, pw, 14, current ? Theme.ACCENT : hover ? 0xE0303540 : 0xB0000000);
+			g.text(font, n, x + (pw - font.width(n)) / 2, y + 3, current ? 0xFF101010 : Theme.TEXT, false);
+			if (hover) {
+				g.setTooltipForNextFrame(font, Component.translatable("smartshots.editor.pano.view_tooltip"), mouseX, mouseY);
+			}
+			viewPills.add(new int[]{x, y, pw, 14, i});
+			x += pw + 2;
+		}
+	}
+
+	/** A click on a "views" pill: look there (its edits become editable). */
+	private boolean clickViewPill(double mx, double my) {
+		for (int[] p : viewPills) {
+			if (hit(mx, my, p[0], p[1], p[2], p[3])) {
+				List<float[]> views = editViews();
+				if (p[4] < views.size()) {
+					click();
+					setView(views.get(p[4]).clone());
+				}
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// Bottom bar: color swatches, size, fill toggle, hint.
@@ -678,7 +989,7 @@ public class EditorScreen extends Screen {
 			x += w + 8;
 		}
 		String hint = Component.translatable("smartshots.editor.hint." + tool.id).getString()
-			+ "  ·  " + Component.translatable("smartshots.editor.hint.common").getString();
+			+ "  ·  " + Component.translatable(panoMode() ? "smartshots.editor.hint.pano" : "smartshots.editor.hint.common").getString();
 		g.text(font, Ui.ellipsize(font, hint, width - x - 8), x, cy - 4, Theme.TEXT_FAINT, false);
 	}
 
@@ -1180,6 +1491,16 @@ public class EditorScreen extends Screen {
 		if (clickBottomBar(mx, my)) {
 			return true;
 		}
+		if (panoMode() && clickViewPill(mx, my)) {
+			return true;
+		}
+		if (panoMode() && inImageArea(mx, my) && (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE
+			|| event.button() == InputConstants.MOUSE_BUTTON_LEFT && spaceDown)) {
+			commitText();
+			panning = true;
+			looking = true;
+			return true;
+		}
 		if (!inImageArea(mx, my) || !tex().ready()) {
 			return false;
 		}
@@ -1215,6 +1536,7 @@ public class EditorScreen extends Screen {
 				EditOp op = opAt(mx, my);
 				if (op == null) {
 					panning = true;
+					looking = panoMode();
 					return true;
 				}
 				pushUndo();
@@ -1295,6 +1617,10 @@ public class EditorScreen extends Screen {
 		double mx = event.x();
 		double my = event.y();
 		if (panning) {
+			if (panoMode()) {
+				lookBy(dx, dy);
+				return true;
+			}
 			panX += dx;
 			panY += dy;
 			clampPan();
@@ -1364,6 +1690,7 @@ public class EditorScreen extends Screen {
 	public boolean mouseReleased(MouseButtonEvent event) {
 		if (panning) {
 			panning = false;
+			looking = false;
 			return true;
 		}
 		if (erasing) {
@@ -1422,6 +1749,12 @@ public class EditorScreen extends Screen {
 		}
 		if (!inImageArea(x, y)) {
 			return false;
+		}
+		if (panoMode()) {
+			if (view != null && draft == null && moving == null) {
+				zoomView(scrollY);
+			}
+			return true;
 		}
 		zoomAt(x, y, (float) (zoom * Math.pow(1.2, scrollY)));
 		return true;
@@ -1492,7 +1825,7 @@ public class EditorScreen extends Screen {
 			return;
 		}
 		if (textOrig != null && !undo.isEmpty()) {
-			setOps(undo.pop());
+			restore(undo.pop());
 		}
 		textDraft = null;
 		textOrig = null;
@@ -1580,11 +1913,10 @@ public class EditorScreen extends Screen {
 			return true;
 		}
 		if (Hotkey.EDITOR_ZOOM_RESET.matches(event)) {
-			zoom = 1;
-			panX = panY = 0;
+			resetZoom();
 			return true;
 		}
-		for (Tool t : Tool.values()) {
+		for (Tool t : tools()) {
 			if (t.hotkey().matches(event)) {
 				selectTool(t);
 				return true;

@@ -76,7 +76,7 @@ final class MaskJob {
 	private volatile int savedHeight;
 
 	private record Result(ShotMask mask, Map<String, Integer> keyPixels, Map<String, Integer> instances,
-		Map<String, Integer> blockCounts, int threshold, int sky) {
+		Map<String, Integer> blockCounts, int threshold, int sky, int total) {
 	}
 
 	MaskJob(ClientLevel level, FrameView view, EntitySnapshot entities, boolean skyLight) {
@@ -813,7 +813,7 @@ final class MaskJob {
 				blockCounts.merge(table.infos.get(idx).blockKey, 1, Integer::sum);
 			}
 		}
-		return new Result(new ShotMask(w, h, entries, ps.pixels), keyPixels, instances, blockCounts, threshold, ps.sky);
+		return new Result(new ShotMask(w, h, entries, ps.pixels), keyPixels, instances, blockCounts, threshold, ps.sky, w * h);
 	}
 
 	private static boolean inside(double[] b, double x, double y, double z) {
@@ -845,16 +845,21 @@ final class MaskJob {
 			double maxX = -Double.MAX_VALUE;
 			double maxY = -Double.MAX_VALUE;
 			boolean behind = false;
-			for (int c = 0; c < 8 && !behind; c++) {
+			int behindCorners = 0;
+			for (int c = 0; c < 8; c++) {
 				double[] s = view.project(g[(c & 1) == 0 ? 0 : 3], g[(c & 2) == 0 ? 1 : 4], g[(c & 4) == 0 ? 2 : 5]);
 				if (s == null) {
 					behind = true; // a corner is at or behind the camera: assume anywhere on screen
+					behindCorners++;
 				} else {
 					minX = Math.min(minX, s[0]);
 					minY = Math.min(minY, s[1]);
 					maxX = Math.max(maxX, s[0]);
 					maxY = Math.max(maxY, s[1]);
 				}
+			}
+			if (behindCorners == 8 && !inside(g, 0, 0, 0)) {
+				continue; // wholly behind the camera (most boxes of a panorama face): never on screen
 			}
 			int x0 = 0;
 			int y0 = 0;
@@ -912,7 +917,7 @@ final class MaskJob {
 	 * metadata and again on the gallery's in-memory copy).
 	 */
 	private void merge(ShotMeta m, Result r) {
-		int total = view.width() * view.height();
+		int total = r.total;
 		Map<String, Integer> maskBlocks = new HashMap<>();
 		int players = 0;
 		if (m.blockCounts == null) {
@@ -1022,6 +1027,159 @@ final class MaskJob {
 		}
 		if (skyLight && total > 0 && r.sky * 100L / total >= 25 && !m.tags.contains("sky")) {
 			m.tags.add("sky");
+		}
+	}
+
+	// ------------------------------------------------------------------ panoramas
+
+	/**
+	 * The mask of a 360° panorama: one job per cube face, stitched into one equirectangular mask
+	 * the panorama's size once all faces are done and the PNG is saved. What it found goes into
+	 * the metadata {@code applyTo} picks (the panorama shot's own, or an attached panorama's scene).
+	 */
+	static final class Sphere {
+		private final MaskJob[] faces = new MaskJob[6];
+		private final CompletableFuture<Path> file = new CompletableFuture<>();
+		private volatile int width;
+		private volatile int height;
+		/** IO thread: the metadata file to update and how to reach the metadata to merge into. */
+		private volatile Path metaFile;
+		private volatile java.util.function.Function<ShotMeta, ShotMeta> target;
+
+		void face(int index, MaskJob job) {
+			faces[index] = job;
+		}
+
+		/** All faces are registered (missing ones: no mask). */
+		void start() {
+			for (MaskJob j : faces) {
+				if (j == null) {
+					cancel();
+					return;
+				}
+			}
+			CompletableFuture<?>[] all = new CompletableFuture<?>[6];
+			for (int i = 0; i < 6; i++) {
+				all[i] = faces[i].mask;
+			}
+			CompletableFuture.allOf(all).thenAcceptBoth(file, (v, shot) -> ScreenshotStore.IO.execute(() -> finish(shot)));
+		}
+
+		/**
+		 * The panorama PNG ({@code w x h}) is saved as {@code shot}; {@code metaFile} is the shot whose
+		 * metadata gets the findings, {@code target} picks the metadata object to merge into (null = none).
+		 */
+		void onSaved(Path shot, int w, int h, Path metaFile, java.util.function.Function<ShotMeta, ShotMeta> target) {
+			this.width = w;
+			this.height = h;
+			this.metaFile = metaFile;
+			this.target = target;
+			file.complete(shot);
+		}
+
+		void cancel() {
+			file.cancel(false);
+			for (MaskJob j : faces) {
+				if (j != null) {
+					j.cancel();
+				}
+			}
+		}
+
+		private void finish(Path shot) {
+			if (!Files.isRegularFile(shot)) {
+				return;
+			}
+			try {
+				Result[] rs = new Result[6];
+				for (int i = 0; i < 6; i++) {
+					rs[i] = faces[i].mask.join();
+				}
+				long start = System.nanoTime();
+				Result r = stitch(rs, width, height);
+				r.mask.write(ShotMask.maskPath(shot));
+				SmartShots.LOGGER.debug("Panorama mask stitched in {} ms", (System.nanoTime() - start) / 1_000_000);
+				MaskJob first = faces[0];
+				for (int i = 1; i < 6; i++) {
+					MaskJob f = faces[i];
+					f.entities.names.forEach(first.entities.names::putIfAbsent);
+					f.entities.playerIds.forEach(first.entities.playerIds::putIfAbsent);
+					f.entities.playerNames.forEach(first.entities.playerNames::putIfAbsent);
+					f.entities.playerPos.forEach(first.entities.playerPos::putIfAbsent);
+					f.entities.playerItems.forEach(first.entities.playerItems::putIfAbsent);
+					f.entities.playerGear.forEach(first.entities.playerGear::putIfAbsent);
+				}
+				Map<String, String> names = new HashMap<>();
+				for (MaskJob f : faces) {
+					names.putAll(f.blockNames);
+				}
+				first.blockNames = names;
+				Path metaShot = metaFile;
+				java.util.function.Function<ShotMeta, ShotMeta> pick = target;
+				if (metaShot == null || pick == null) {
+					Minecraft.getInstance().execute(() -> GalleryScreen.maskWritten(shot));
+					return;
+				}
+				java.util.function.Consumer<ShotMeta> change = m -> {
+					ShotMeta into = pick.apply(m);
+					if (into != null) {
+						first.merge(into, r);
+					}
+				};
+				ScreenshotStore.updateMeta(metaShot, change, () -> Minecraft.getInstance().execute(() -> {
+					GalleryScreen.onMetaUpdated(metaShot, change);
+					GalleryScreen.maskWritten(shot);
+				}));
+			} catch (Throwable e) {
+				SmartShots.LOGGER.warn("Couldn't build the panorama mask of {}", shot, e);
+			}
+		}
+
+		/** Six face masks -> one equirect mask (nearest), palettes merged; the counts are summed. */
+		private static Result stitch(Result[] rs, int w, int h) {
+			Palette palette = new Palette();
+			char[][] remap = new char[6][];
+			int size = rs[0].mask.width;
+			for (int f = 0; f < 6; f++) {
+				String[][] entries = rs[f].mask.palette;
+				remap[f] = new char[entries.length];
+				for (int i = 1; i < entries.length; i++) {
+					remap[f][i] = (char) palette.of(entries[i]);
+				}
+				if (rs[f].mask.width != size || rs[f].mask.height != size) {
+					throw new IllegalStateException("face masks differ in size");
+				}
+			}
+			char[] out = new char[w * h];
+			int faceArea = size * size;
+			java.util.stream.IntStream.range(0, h).parallel().forEach(y -> {
+				double lat = (0.5 - (y + 0.5) / h) * Math.PI;
+				double cl = Math.cos(lat);
+				double dy = Math.sin(lat);
+				int row = y * w;
+				for (int x = 0; x < w; x++) {
+					double lon = ((x + 0.5) / w - 0.5) * 2 * Math.PI;
+					int idx = dev.vadyanik.smartshots.storage.Panorama.cubeIndex(size, cl * Math.sin(lon), dy, cl * Math.cos(lon));
+					int f = idx / faceArea;
+					out[row + x] = remap[f][rs[f].mask.pixels[idx - f * faceArea]];
+				}
+			});
+			Map<String, Integer> keyPixels = new HashMap<>();
+			Map<String, Integer> instances = new HashMap<>();
+			Map<String, Integer> blockCounts = new HashMap<>();
+			int threshold = 0;
+			int sky = 0;
+			int total = 0;
+			for (Result r : rs) {
+				r.keyPixels.forEach((k, v) -> keyPixels.merge(k, v, Integer::sum));
+				r.instances.forEach((k, v) -> instances.merge(k, v, Integer::sum));
+				r.blockCounts.forEach((k, v) -> blockCounts.merge(k, v, Integer::sum));
+				threshold = Math.max(threshold, r.threshold);
+				sky += r.sky;
+				total += r.total;
+			}
+			String[][] entries = palette.entries.toArray(new String[0][]);
+			return new Result(new ShotMask(w, h, entries, out), keyPixels, instances, blockCounts, threshold, sky, total);
 		}
 	}
 

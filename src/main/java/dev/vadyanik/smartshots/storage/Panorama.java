@@ -28,6 +28,15 @@ public final class Panorama {
 		 * moment after it, so this can differ a little from the shot's own yaw. Null on old shots.
 		 */
 		public Float yaw;
+		/** Attached panoramas: their own edits ({@link EditOp#v} views), like {@link ShotMeta#edits}. */
+		public java.util.List<EditOp> edits;
+		/** Attached panoramas: outlined mask keys, like {@link ShotMeta#highlights}. */
+		public java.util.List<String> highlights;
+		/**
+		 * Attached panoramas: what the scene analysis and the mask found all around (players, mobs,
+		 * signs...), so the viewer can list and outline them. Null when not analyzed.
+		 */
+		public ShotMeta scene;
 	}
 
 	/** Where the panorama attached to a normal shot lives: {@code .smartshots/<name>.360.png}. */
@@ -89,6 +98,34 @@ public final class Panorama {
 		return out;
 	}
 
+	/**
+	 * Nearest pixel of the cube faces ({@code size x size}, order as {@link #FRONT}...) in direction
+	 * {@code dx, dy, dz}: {@code face * size * size + y * size + x}.
+	 */
+	public static int cubeIndex(int size, double dx, double dy, double dz) {
+		double[] fuv = cubeUv(dx, dy, dz);
+		int x = (int) Math.floor((fuv[1] + 1) * 0.5 * size);
+		int y = (int) Math.floor((1 - fuv[2]) * 0.5 * size);
+		x = Math.max(0, Math.min(size - 1, x));
+		y = Math.max(0, Math.min(size - 1, y));
+		return (int) fuv[0] * size * size + y * size + x;
+	}
+
+	/** {face, u, v} (u, v in -1..1, v up) of a direction. */
+	private static double[] cubeUv(double dx, double dy, double dz) {
+		double ax = Math.abs(dx);
+		double ay = Math.abs(dy);
+		double az = Math.abs(dz);
+		if (az >= ax && az >= ay) {
+			return dz > 0 ? new double[]{FRONT, dx / dz, dy / dz} : new double[]{BACK, dx / dz, -dy / dz};
+		} else if (ax >= ay) {
+			return dx > 0 ? new double[]{RIGHT, -dz / dx, dy / dx} : new double[]{LEFT, -dz / dx, -dy / dx};
+		} else if (dy > 0) {
+			return new double[]{UP, dx / dy, -dz / dy};
+		}
+		return new double[]{DOWN, -dx / dy, dz / -dy};
+	}
+
 	private static int sampleCube(int[][] faces, int size, double dx, double dy, double dz) {
 		double ax = Math.abs(dx);
 		double ay = Math.abs(dy);
@@ -140,6 +177,22 @@ public final class Panorama {
 	 * @param vfov  vertical field of view, degrees
 	 */
 	public static void view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, int[] out, int ow, int oh) {
+		view(src, sw, sh, yaw, pitch, vfov, out, ow, oh, null);
+	}
+
+	/**
+	 * Like {@link #view}, with outline overlays ({@link Outlines#render} regions in equirect pixels,
+	 * the panorama's size) drawn over the panorama.
+	 */
+	public static void view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, int[] out, int ow, int oh,
+		java.util.List<Outlines.Region> overlays) {
+		view(src, sw, sh, yaw, pitch, vfov, ow / (double) oh, out, ow, oh, overlays);
+	}
+
+	/** {@code aspect}: of the view (the output may be stretched to it when drawn). */
+	public static void view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, double aspect, int[] out, int ow, int oh,
+		java.util.List<Outlines.Region> overlays) {
+		Outlines.Region[] ov = overlays == null || overlays.isEmpty() ? null : overlays.toArray(new Outlines.Region[0]);
 		double lam = Math.toRadians(yaw);
 		double phi = Math.toRadians(-pitch);
 		double sl = Math.sin(lam);
@@ -151,7 +204,7 @@ public final class Panorama {
 		double rx = cl, rz = -sl;
 		double ux = -sp * sl, uy = cp, uz = -sp * cl;
 		double tanV = Math.tan(Math.toRadians(vfov) / 2);
-		double tanH = tanV * ow / (double) oh;
+		double tanH = tanV * aspect;
 		double invTwoPi = 1 / (2 * Math.PI);
 		IntStream.range(0, oh).parallel().forEach(py -> {
 			double ny = (1 - 2 * (py + 0.5) / oh) * tanV;
@@ -165,9 +218,49 @@ public final class Panorama {
 				double lat = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
 				double sx = (lon * invTwoPi + 0.5) * sw - 0.5;
 				double sy = (0.5 - lat / Math.PI) * sh - 0.5;
-				out[row + px] = bilinearWrap(src, sw, sh, sx, sy);
+				int c = bilinearWrap(src, sw, sh, sx, sy);
+				if (ov != null) {
+					int ix = Math.floorMod((int) Math.floor(sx + 0.5), sw);
+					int iy = Math.max(0, Math.min(sh - 1, (int) Math.floor(sy + 0.5)));
+					for (Outlines.Region r : ov) {
+						int lx = ix - r.x();
+						int ly = iy - r.y();
+						if (lx >= 0 && ly >= 0 && lx < r.w() && ly < r.h()) {
+							c = over(c, r.argb()[ly * r.w() + lx]);
+						}
+					}
+				}
+				out[row + px] = c;
 			}
 		});
+	}
+
+	/** Source-over of a non-premultiplied ARGB color onto an opaque ABGR pixel. */
+	private static int over(int dst, int src) {
+		int sa = src >>> 24;
+		if (sa == 0) {
+			return dst;
+		}
+		int inv = 255 - sa;
+		int r = ((src >> 16 & 0xFF) * sa + (dst & 0xFF) * inv + 127) / 255;
+		int g = ((src >> 8 & 0xFF) * sa + (dst >> 8 & 0xFF) * inv + 127) / 255;
+		int b = ((src & 0xFF) * sa + (dst >> 16 & 0xFF) * inv + 127) / 255;
+		return 0xFF000000 | b << 16 | g << 8 | r;
+	}
+
+	/**
+	 * Equirect position (0..1, 0..1) seen at point {@code nx, ny} (-1..1, y up) of a view, or null.
+	 */
+	public static double[] equirectAt(double yaw, double pitch, double vfov, double aspect, double nx, double ny) {
+		double[] d = viewDir(yaw, pitch, vfov, aspect, nx, ny);
+		double lon = Math.atan2(d[0], d[2]);
+		double lat = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]));
+		return new double[]{lon / (2 * Math.PI) + 0.5, 0.5 - lat / Math.PI};
+	}
+
+	/** View yaw / pitch (relative to the center) that looks at equirect position {@code u, v} (0..1). */
+	public static double[] lookAt(double u, double v) {
+		return new double[]{(u - 0.5) * 360, (v - 0.5) * 180};
 	}
 
 	public static int[] view(int[] src, int sw, int sh, double yaw, double pitch, double vfov, int ow, int oh) {

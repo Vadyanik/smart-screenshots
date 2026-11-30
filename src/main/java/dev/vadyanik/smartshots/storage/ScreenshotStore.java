@@ -301,7 +301,10 @@ public final class ScreenshotStore {
 				// Sidecars: per-pixel mask and the untouched original (see ShotMask).
 				Files.deleteIfExists(ShotMask.maskPath(file));
 				Files.deleteIfExists(ShotMask.originalPath(file));
-				Files.deleteIfExists(Panorama.sidecar(file));
+				Path side = Panorama.sidecar(file);
+				Files.deleteIfExists(side);
+				Files.deleteIfExists(ShotMask.maskPath(side));
+				Files.deleteIfExists(ShotMask.originalPath(side));
 				Path dir = file.getParent();
 				Map<String, ShotMeta> shots = Json.readShots(dir);
 				ShotMeta gone = shots.remove(file.getFileName().toString());

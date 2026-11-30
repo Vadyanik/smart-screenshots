@@ -42,8 +42,25 @@ public final class EditRenderer {
 		return h / BASE_H;
 	}
 
-	/** Applies every op except crop to {@code abgr} in place. */
+	/**
+	 * Applies every op except crop to {@code abgr} in place. Panorama ops (drawn in a view, see
+	 * {@link EditOp#v}) are projected onto the equirectangular image by {@link PanoramaEdits}.
+	 */
 	public static void apply(int[] abgr, int w, int h, List<EditOp> ops) {
+		if (ops == null || ops.isEmpty()) {
+			return;
+		}
+		for (EditOp op : ops) {
+			if (op != null && op.inView()) {
+				PanoramaEdits.apply(abgr, w, h, ops);
+				return;
+			}
+		}
+		applyFlat(abgr, w, h, ops);
+	}
+
+	/** {@link #apply} treating every op as drawn on the image itself (views ignored). */
+	public static void applyFlat(int[] abgr, int w, int h, List<EditOp> ops) {
 		if (ops == null || ops.isEmpty()) {
 			return;
 		}

@@ -122,6 +122,8 @@ public final class CaptureService {
 		private Panorama.Info info;
 		private boolean panoFailed;
 		private boolean done;
+		/** Mask of the panorama, or null. */
+		MaskJob.Sphere sphere;
 
 		synchronized void file(Path f) {
 			if (f == null) {
@@ -148,8 +150,12 @@ public final class CaptureService {
 			}
 			done = true;
 			if (file == null || px == null) {
+				if (sphere != null) {
+					sphere.cancel();
+				}
 				return;
 			}
+			MaskJob.Sphere mask = sphere;
 			Path shot = file;
 			int[] pixels = px;
 			int pw = w;
@@ -163,11 +169,18 @@ public final class CaptureService {
 						dev.vadyanik.smartshots.storage.PngWriter.LEVEL, Panorama.xmp(pw, ph, i.yaw != null ? i.yaw : 0));
 				} catch (Exception e) {
 					SmartShots.LOGGER.warn("Couldn't save the panorama of {}", shot, e);
+					if (mask != null) {
+						mask.cancel();
+					}
 					return;
 				}
 				java.util.function.Consumer<ShotMeta> change = m -> m.attachedPanorama = i;
 				ScreenshotStore.updateMeta(shot, change, () -> Minecraft.getInstance().execute(
 					() -> GalleryScreen.onMetaUpdated(shot, change)));
+				if (mask != null) {
+					Path side = Panorama.sidecar(shot);
+					mask.onSaved(side, pw, ph, shot, m -> m.attachedPanorama != null ? m.attachedPanorama.scene : null);
+				}
 			});
 		}
 	}
@@ -300,10 +313,14 @@ public final class CaptureService {
 			}
 			int width = SmartShotsConfig.get().panoramaWidth;
 			int renderSize;
+			MaskJob.Sphere sphere = SmartShotsConfig.get().sceneAnalysis ? new MaskJob.Sphere() : null;
 			try {
 				long start = System.nanoTime();
-				renderSize = PanoramaCapture.take(mc, r.meta, faces -> {
+				renderSize = PanoramaCapture.take(mc, r.meta, SmartShotsConfig.get().sceneAnalysis, sphere, faces -> {
 					if (faces == null) {
+						if (sphere != null) {
+							sphere.cancel();
+						}
 						failed(mc, "readback failed");
 						return;
 					}
@@ -313,17 +330,36 @@ public final class CaptureService {
 						.whenComplete((px, error) -> {
 							if (error != null) {
 								SmartShots.LOGGER.warn("Couldn't stitch the panorama", error);
+								if (sphere != null) {
+									sphere.cancel();
+								}
 								failed(mc, String.valueOf(error.getMessage()));
 								return;
 							}
 							ScreenshotStore.savePanorama(r.location, px, width, width / 2, r.meta,
-								saved -> mc.execute(() -> onSaved(mc, saved)),
-								e -> failed(mc, e.getMessage()));
+								saved -> {
+									if (sphere != null) {
+										sphere.onSaved(saved.file(), width, width / 2, saved.file(), m -> m);
+									}
+									mc.execute(() -> onSaved(mc, saved));
+								},
+								e -> {
+									if (sphere != null) {
+										sphere.cancel();
+									}
+									failed(mc, e.getMessage());
+								});
 						});
 				});
+				if (sphere != null) {
+					sphere.start();
+				}
 				SmartShots.LOGGER.debug("Panorama rendered in {} ms (faces {}px)", (System.nanoTime() - start) / 1_000_000, renderSize);
 			} catch (Exception e) {
 				SmartShots.LOGGER.warn("Panorama capture failed", e);
+				if (sphere != null) {
+					sphere.cancel();
+				}
 				failed(mc, e.getMessage());
 				continue;
 			}
@@ -338,8 +374,11 @@ public final class CaptureService {
 		float fov = r.attachTo.viewFov > 0 ? r.attachTo.viewFov : mc.options.fov().get();
 		int vw = mc.getWindow().getWidth();
 		int vh = mc.getWindow().getHeight();
+		boolean analyze = SmartShotsConfig.get().sceneAnalysis;
+		MaskJob.Sphere sphere = analyze ? new MaskJob.Sphere() : null;
+		attach.sphere = sphere;
 		try {
-			PanoramaCapture.take(mc, r.meta, false, faces -> {
+			PanoramaCapture.take(mc, r.meta, analyze, sphere, faces -> {
 				if (faces == null) {
 					attach.pano(null, 0, 0, null);
 					return;
@@ -358,9 +397,19 @@ public final class CaptureService {
 						info.viewWidth = vw;
 						info.viewHeight = vh;
 						info.yaw = r.meta.yaw;
+						if (analyze) {
+							// What's all around, for the viewer's lists and outlines (not searched: the shot is the photo).
+							ShotMeta scene = r.meta;
+							scene.panorama = null;
+							scene.tags.remove(Panorama.TAG);
+							info.scene = scene;
+						}
 						attach.pano(px, width, width / 2, info);
 					});
 			});
+			if (sphere != null) {
+				sphere.start();
+			}
 		} catch (Exception e) {
 			SmartShots.LOGGER.warn("Panorama capture failed", e);
 			attach.pano(null, 0, 0, null);
@@ -391,6 +440,9 @@ public final class CaptureService {
 	 * debug gizmos): that pass clears the depth buffer, so a pending shot reads it now.
 	 */
 	public static void beforeAlwaysOnTop(RenderTarget main) {
+		if (PanoramaCapture.beforeAlwaysOnTop(main)) {
+			return;
+		}
 		if (!inFrame || earlyDepth != null || !SmartShotsConfig.get().sceneAnalysis) {
 			return;
 		}
@@ -436,6 +488,9 @@ public final class CaptureService {
 
 	/** The level is rendered; the hand and HUD are not yet. {@code projection} is the one actually used (bobbing, nausea...). */
 	public static void onLevelRendered(GameRenderer renderer, Matrix4f projection, CameraRenderState camera) {
+		if (PanoramaCapture.levelRendered(renderer, projection, camera)) {
+			return;
+		}
 		if (!inFrame || PENDING.isEmpty()) {
 			return;
 		}

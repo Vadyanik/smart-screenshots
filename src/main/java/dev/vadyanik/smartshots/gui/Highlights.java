@@ -111,12 +111,21 @@ final class Highlights {
 
 	/** The mask of the shot, or null while loading / when there is none. Call every frame. */
 	static ShotMask mask(Library.Shot s) {
-		switchTo(s.file);
+		return mask(s.file, s.meta.time);
+	}
+
+	/**
+	 * The mask of an image ({@code file}: a shot or an attached panorama, taken at {@code time}),
+	 * or null while loading / when there is none. Call every frame.
+	 */
+	static ShotMask mask(Path target, long time) {
+		switchTo(target);
 		long now = System.currentTimeMillis();
-		if (mask == null && !maskLoading && now >= maskNextTry && (!maskMissing || now - s.meta.time < MASK_WAIT_MS)) {
+		// Panorama masks take a while longer (six faces).
+		if (mask == null && !maskLoading && now >= maskNextTry && (!maskMissing || now - time < MASK_WAIT_MS * 3)) {
 			maskLoading = true;
 			int gen = maskGen;
-			Path file = s.file;
+			Path file = target;
 			POOL.execute(() -> {
 				ShotMask m = ShotMask.readFor(file);
 				Set<String> keys = new HashSet<>();
@@ -142,8 +151,13 @@ final class Highlights {
 
 	/** True once we know the shot has no mask and won't get one (old shot, analysis off). */
 	static boolean unavailable(Library.Shot s) {
-		return s.file.equals(shot) && mask == null && maskMissing
-			&& System.currentTimeMillis() - s.meta.time >= MASK_WAIT_MS;
+		return unavailable(s.file, s.meta.time);
+	}
+
+	static boolean unavailable(Path file, long time) {
+		return file.equals(shot) && mask == null && maskMissing
+			&& System.currentTimeMillis() - time >= MASK_WAIT_MS * (dev.vadyanik.smartshots.storage.Panorama.isFile(file)
+			|| file.getFileName().toString().endsWith(".360.png") ? 3 : 1);
 	}
 
 	/** True once the mask of the current shot is loaded. */
@@ -212,6 +226,57 @@ final class Highlights {
 		}
 	}
 
+	// ------------------------------------------------------------------ CPU regions (panoramas)
+
+	private static final class RegionJob {
+		volatile Outlines.Region region;
+		volatile boolean done;
+		volatile long wanted;
+	}
+
+	private static final LinkedHashMap<String, RegionJob> REGIONS = new LinkedHashMap<>(16, 0.75f, true);
+
+	/**
+	 * The outline of a key as pixels (for the panorama view, which composes them while
+	 * reprojecting), computed in the background; null until ready or without a mask.
+	 */
+	static Outlines.Region region(String key, boolean hover) {
+		if (mask == null || !maskKeys.contains(key)) {
+			return null;
+		}
+		String id = (hover ? "h|" : "o|") + key;
+		RegionJob j = REGIONS.get(id);
+		if (j == null) {
+			j = new RegionJob();
+			REGIONS.put(id, j);
+			RegionJob job = j;
+			ShotMask m = mask;
+			int gen = maskGen;
+			POOL.execute(() -> {
+				try {
+					Outlines.Region r = Outlines.render(m, key, hover);
+					if (gen == maskGen) {
+						job.region = r;
+					}
+				} catch (Throwable e) {
+					SmartShots.LOGGER.debug("Couldn't build outline {}", key, e);
+				}
+				job.done = true;
+			});
+			if (REGIONS.size() > MAX_OVERLAYS) {
+				long now = System.currentTimeMillis();
+				Iterator<RegionJob> it = REGIONS.values().iterator();
+				while (REGIONS.size() > MAX_OVERLAYS && it.hasNext()) {
+					if (now - it.next().wanted > 1000) {
+						it.remove();
+					}
+				}
+			}
+		}
+		j.wanted = System.currentTimeMillis();
+		return j.region;
+	}
+
 	private static void trim() {
 		if (OVERLAYS.size() <= MAX_OVERLAYS) {
 			return;
@@ -256,6 +321,7 @@ final class Highlights {
 			o.tex.release();
 		}
 		OVERLAYS.clear();
+		REGIONS.clear();
 		shot = null;
 		mask = null;
 		maskKeys = Set.of();
@@ -287,6 +353,24 @@ final class Highlights {
 			Textures.forgetThumb(file);
 			GalleryScreen.markDirty();
 		});
+	}
+
+	/** Turns the outline of {@code key} on an attached panorama on or off and re-bakes that panorama. */
+	static void toggleAttached(Library.Shot s, String key) {
+		ShotMeta meta = s.meta;
+		dev.vadyanik.smartshots.storage.Panorama.Info info = meta.attachedPanorama;
+		Path file = dev.vadyanik.smartshots.storage.Panorama.sidecar(s.file);
+		ShotMask m = mask;
+		if (m == null || info == null || !file.equals(shot)) {
+			return;
+		}
+		List<String> list = new ArrayList<>(info.highlights == null ? List.of() : info.highlights);
+		if (!list.remove(key)) {
+			list.add(key);
+		}
+		info.highlights = list;
+		ScreenshotStore.updateMeta(s.file, meta);
+		ShotBaker.schedule(file, m, list, info.edits, null);
 	}
 
 	private static int toAbgr(int argb) {

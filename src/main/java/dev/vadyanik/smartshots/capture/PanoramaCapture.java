@@ -14,6 +14,8 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.GameRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.joml.Matrix4f;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.entity.Entity;
 
@@ -35,6 +37,61 @@ import java.util.function.Consumer;
  */
 final class PanoramaCapture {
 	private static final int MAX_RENDER = 2048;
+	/** Largest cube face of a panorama's mask; the equirect mask is stitched from these (nearest). */
+	private static final int MAX_MASK_FACE = 1024;
+
+	/** Set while a face renders with a mask wanted: what the render hooks saw. */
+	private static Face face;
+
+	private static final class Face {
+		Matrix4f projection;
+		CameraRenderState camera;
+		float partialTick;
+		/** Depth read right before the "always on top" pass (it clears depth), or null. */
+		float[] earlyDepth;
+		boolean earlyAsked;
+		boolean earlyArrived;
+		Consumer<float[]> waiting;
+
+		void arrive(float[] d) {
+			earlyArrived = true;
+			earlyDepth = d;
+			if (waiting != null) {
+				waiting.accept(d);
+				waiting = null;
+			}
+		}
+	}
+
+	/** Render hook: the level pass is about to clear depth (see {@link CaptureService#beforeAlwaysOnTop}). */
+	static boolean beforeAlwaysOnTop(RenderTarget main) {
+		Face f = face;
+		if (f == null) {
+			return false;
+		}
+		if (!f.earlyAsked && main != null && main.getDepthTexture() != null) {
+			f.earlyAsked = true;
+			try {
+				GpuReadback.depth(main.getDepthTexture(), f::arrive);
+			} catch (Exception e) {
+				f.earlyAsked = false;
+				SmartShots.LOGGER.debug("Panorama face depth failed", e);
+			}
+		}
+		return true;
+	}
+
+	/** Render hook: the face's level is rendered with this camera. */
+	static boolean levelRendered(GameRenderer renderer, Matrix4f projection, CameraRenderState camera) {
+		Face f = face;
+		if (f == null) {
+			return false;
+		}
+		f.projection = new Matrix4f(projection);
+		f.camera = camera;
+		f.partialTick = renderer.gameRenderState().levelRenderState.worldPartialTicks;
+		return true;
+	}
 
 	private PanoramaCapture() {
 	}
@@ -57,6 +114,11 @@ final class PanoramaCapture {
 
 	/** {@code analyze} false: no scene analysis (a panorama attached to a normal shot that has its own). */
 	static int take(Minecraft mc, ShotMeta meta, boolean analyze, Consumer<int[][]> onFaces) {
+		return take(mc, meta, analyze, null, onFaces);
+	}
+
+	/** {@code sphere}: a mask job per face is registered there (null = no mask). */
+	static int take(Minecraft mc, ShotMeta meta, boolean analyze, MaskJob.Sphere sphere, Consumer<int[][]> onFaces) {
 		SmartShotsConfig cfg = SmartShotsConfig.get();
 		int face = faceSize(cfg.panoramaWidth);
 		int render = Math.min(MAX_RENDER, face * 2);
@@ -113,7 +175,16 @@ final class PanoramaCapture {
 				renderer.update(DeltaTracker.ONE);
 				renderer.extract(DeltaTracker.ONE, true);
 				clean(renderer.gameRenderState());
-				renderer.renderLevel();
+				Face f = sphere != null ? new Face() : null;
+				PanoramaCapture.face = f;
+				try {
+					renderer.renderLevel();
+				} finally {
+					PanoramaCapture.face = null;
+				}
+				if (f != null) {
+					startMask(mc, sphere, i, f, target, render, Math.min(MAX_MASK_FACE, faceSize(cfg.panoramaWidth)));
+				}
 				if (analyze) {
 					try {
 						ShotMeta fm = new ShotMeta();
@@ -164,6 +235,46 @@ final class PanoramaCapture {
 			meta.tags.add(Panorama.TAG);
 		}
 		return size;
+	}
+
+	/** Starts the mask job of face {@code index}: depth read back and thinned to {@code maskSize}². */
+	private static void startMask(Minecraft mc, MaskJob.Sphere sphere, int index, Face f, RenderTarget target, int render, int maskSize) {
+		if (f.projection == null || f.camera == null || mc.level == null) {
+			return; // the render hook didn't run (another renderer replaced the method): no mask
+		}
+		try {
+			FrameView view = FrameView.of(f.projection, f.camera, maskSize, maskSize, f.partialTick);
+			MaskJob job = new MaskJob(mc.level, view, EntitySnapshot.take(mc, view), mc.level.dimensionType().hasSkyLight());
+			sphere.face(index, job);
+			Consumer<float[]> thin = d -> job.onDepth(d == null ? null : thin(d, render, maskSize));
+			if (f.earlyAsked) {
+				if (f.earlyArrived) {
+					thin.accept(f.earlyDepth);
+				} else {
+					f.waiting = thin;
+				}
+			} else {
+				GpuReadback.depth(target.getDepthTexture(), thin);
+			}
+		} catch (Exception e) {
+			SmartShots.LOGGER.warn("Panorama face depth capture failed", e);
+		}
+	}
+
+	/** Nearest-sample a square depth image down (depth must never be averaged). */
+	private static float[] thin(float[] depth, int from, int to) {
+		if (from == to || depth.length != from * from) {
+			return depth;
+		}
+		float[] out = new float[to * to];
+		for (int y = 0; y < to; y++) {
+			int sy = Math.min(from - 1, (int) ((y + 0.5) * from / to));
+			for (int x = 0; x < to; x++) {
+				int sx = Math.min(from - 1, (int) ((x + 0.5) * from / to));
+				out[y * to + x] = depth[sy * from + sx];
+			}
+		}
+		return out;
 	}
 
 	/** No overlays that belong to the player's screen rather than the world. */

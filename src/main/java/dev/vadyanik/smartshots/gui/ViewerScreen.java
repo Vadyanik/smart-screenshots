@@ -208,9 +208,143 @@ public class ViewerScreen extends Screen {
 		java.nio.file.Path f = isPano() ? s.file : Panorama.sidecar(s.file);
 		if (pano == null || !pano.file().equals(f)) {
 			releasePano();
-			pano = isPano() ? new PanoramaView(f, s.meta) : new PanoramaView(f, s.meta, s.meta.attachedPanorama, true);
+			pano = isPano() ? new PanoramaView(f, s.meta) : new PanoramaView(f, s.meta, s.meta.attachedPanorama, true, panoEdits());
 		}
+		pano.setEdits(panoEdits());
 		return pano;
+	}
+
+	/** Edits of the panorama on screen (the shot's own, or the attached panorama's). */
+	private List<EditOp> panoEdits() {
+		ShotMeta m = shot().meta;
+		return isPano() ? m.edits : m.attachedPanorama != null ? m.attachedPanorama.edits : null;
+	}
+
+	/** The image whose mask the viewer uses: the attached panorama while it is shown, else the shot. */
+	private java.nio.file.Path maskTarget() {
+		Library.Shot s = shot();
+		return hasAttached() && attachedOn ? Panorama.sidecar(s.file) : s.file;
+	}
+
+	private ShotMask viewerMask() {
+		return Highlights.mask(maskTarget(), shot().meta.time);
+	}
+
+	/** Outlined keys of what is on screen (the attached panorama keeps its own list). */
+	private List<String> highlightList() {
+		ShotMeta m = shot().meta;
+		List<String> list = hasAttached() && attachedOn ? m.attachedPanorama.highlights : m.highlights;
+		return list != null ? list : List.of();
+	}
+
+	/** Outlines {@code key} or removes it; on a panorama, turns to look at it when it was turned on. */
+	private void toggleHighlight(String key) {
+		Library.Shot s = shot();
+		boolean on = !highlightList().contains(key);
+		if (hasAttached() && attachedOn) {
+			Highlights.toggleAttached(s, key);
+		} else {
+			Highlights.toggle(s, key);
+		}
+		if (on) {
+			lookAtThing(key);
+		}
+	}
+
+	/** Panorama view: turns towards {@code key} when it is out of sight ("where is it?"). */
+	private void lookAtThing(String key) {
+		PanoramaView pv = pano;
+		ShotMask mask = viewerMask();
+		if (pv == null || mask == null || !sphereActive() || pv.transitioning()) {
+			return;
+		}
+		double[] c = PanoramaView.center(mask, key);
+		if (c != null && !pv.inView(c[0], c[1])) {
+			pv.turnTo(c[0], c[1]);
+		}
+	}
+
+	/** Cached info-panel metadata of an attached panorama: the shot's plus what the panorama saw. */
+	private ShotMeta sceneMeta;
+	private Object sceneKey;
+
+	/** Metadata the info panel lists: with the attached panorama on, everything around is listed too. */
+	private ShotMeta infoMeta(Library.Shot s) {
+		Panorama.Info info = s.meta.attachedPanorama;
+		if (!(hasAttached() && attachedOn) || info == null || info.scene == null) {
+			return s.meta;
+		}
+		ShotMeta sc = info.scene;
+		List<Object> key = java.util.Arrays.asList(s.meta, sc, info.highlights, s.meta.note, s.meta.tags.size(),
+			sc.players.size(), sc.entities.size(), sc.signs.size(), sc.blocks.size(), sc.named != null ? sc.named.size() : 0,
+			s.meta.players.size());
+		if (sceneMeta != null && key.equals(sceneKey)) {
+			return sceneMeta;
+		}
+		ShotMeta m = dev.vadyanik.smartshots.storage.Json.GSON.fromJson(dev.vadyanik.smartshots.storage.Json.GSON.toJson(s.meta), ShotMeta.class);
+		for (String p : sc.players) {
+			if (m.players.stream().noneMatch(p::equalsIgnoreCase)) {
+				m.players.add(p);
+			}
+		}
+		putAbsent(m.playerIds, sc.playerIds);
+		if (sc.playerNames != null) {
+			if (m.playerNames == null) {
+				m.playerNames = new java.util.LinkedHashMap<>();
+			}
+			putAbsent(m.playerNames, sc.playerNames);
+		}
+		for (String p : sc.players) {
+			double[] pos = sc.playerPos(p);
+			if (pos != null && m.playerPos(p) == null) {
+				m.putPlayerPos(p, pos[0], pos[1], pos[2]);
+			}
+			List<String> held = sc.playerItems(p);
+			if (held != null && held.size() >= 2 && m.playerItems(p) == null) {
+				m.putPlayerItems(p, held.get(0), held.get(1));
+			}
+			List<String> gear = sc.playerGear(p);
+			if (gear != null && m.playerGear(p) == null) {
+				m.putPlayerGear(p, gear.toArray(new String[0]));
+			}
+		}
+		sc.entities.forEach((k, v) -> m.entities.merge(k, v, Math::max));
+		if (sc.items != null) {
+			sc.items.forEach((k, v) -> m.items.merge(k, v, Math::max));
+		}
+		sc.blocks.forEach((k, v) -> m.blocks.merge(k, v, Math::max));
+		if (sc.blockCounts != null) {
+			if (m.blockCounts == null) {
+				m.blockCounts = new java.util.LinkedHashMap<>();
+			}
+			sc.blockCounts.forEach((k, v) -> m.blockCounts.merge(k, v, Math::max));
+		}
+		if (sc.named != null) {
+			if (m.named == null) {
+				m.named = new ArrayList<>();
+			}
+			for (String n : sc.named) {
+				if (!m.named.contains(n)) {
+					m.named.add(n);
+				}
+			}
+		}
+		for (String t : sc.signs) {
+			if (!m.signs.contains(t)) {
+				m.signs.add(t);
+			}
+		}
+		putAbsent(m.names, sc.names);
+		m.highlights = info.highlights != null ? new ArrayList<>(info.highlights) : new ArrayList<>();
+		sceneMeta = m;
+		sceneKey = key;
+		return m;
+	}
+
+	private static <V> void putAbsent(Map<String, V> into, Map<String, V> from) {
+		if (into != null && from != null) {
+			from.forEach(into::putIfAbsent);
+		}
 	}
 
 	private void toggleFrame() {
@@ -234,11 +368,44 @@ public class ViewerScreen extends Screen {
 		}
 	}
 
+	/** Photo rect (whole uncropped image, GUI) the intro starts from, or null when it isn't loaded. */
+	private double @Nullable [] photoRect() {
+		Textures.Tex img = currentTex();
+		if (!img.ready()) {
+			return null;
+		}
+		int[] r = imageRect(img);
+		return new double[]{r[8], r[9], r[10], r[11]};
+	}
+
+	/** Intro waiting for the panorama to load (the photo stays on screen meanwhile). */
+	private double @Nullable [] pendingIntro;
+
 	private void toggleSphere() {
 		if (isPano()) {
 			sphere = !sphere;
 		} else if (hasAttached()) {
-			attachedOn = !attachedOn;
+			if (!attachedOn) {
+				resetView();
+				pendingIntro = photoRect(); // taken at zoom 1, before the panorama replaces the photo
+				attachedOn = true;
+			} else {
+				PanoramaView pv = pano;
+				resetView();
+				double[] photo = photoRect();
+				if (pv != null && pv.ready() && photo != null && !pv.transitioning()) {
+					java.nio.file.Path file = shot().file;
+					pv.outro(photo, () -> minecraft.execute(() -> {
+						if (!shots.isEmpty() && shot().file.equals(file) && attachedOn) {
+							attachedOn = false;
+							rebuildWidgets();
+						}
+					}));
+					return;
+				}
+				attachedOn = false;
+				pendingIntro = null;
+			}
 		}
 		resetView();
 		rebuildWidgets();
@@ -419,13 +586,28 @@ public class ViewerScreen extends Screen {
 	}
 
 	public void openEditor() {
-		if (isPano()) {
-			status(Component.translatable("smartshots.pano.no_edit"), false);
+		if (shots.isEmpty()) {
 			return;
 		}
-		if (!shots.isEmpty()) {
-			minecraft.gui.setScreen(new EditorScreen(this, shot()));
+		Library.Shot s = shot();
+		if (isPano() || hasAttached() && attachedOn) {
+			// Edit the sphere itself: drawn in the view you are looking at.
+			PanoramaView pv = pano;
+			boolean attached = !isPano();
+			Panorama.Info info = attached ? s.meta.attachedPanorama : s.meta.panorama;
+			java.nio.file.Path file = attached ? Panorama.sidecar(s.file) : s.file;
+			double yaw = pv != null ? pv.yaw : 0;
+			double pitch = pv != null ? pv.pitch : 0;
+			double fov = pv != null ? pv.fov : info != null ? info.fov : 70;
+			if (pv == null) {
+				double cy = info != null && info.yaw != null ? info.yaw : s.meta.yaw;
+				yaw = Mth.wrapDegrees(s.meta.yaw - cy);
+				pitch = s.meta.pitch;
+			}
+			minecraft.gui.setScreen(new EditorScreen(this, s, new EditorScreen.PanoTarget(file, attached, info, yaw, pitch, fov)));
+			return;
 		}
+		minecraft.gui.setScreen(new EditorScreen(this, s));
 	}
 
 	/** Uploads the shot (asks once before the first upload) and copies the link. */
@@ -553,6 +735,7 @@ public class ViewerScreen extends Screen {
 		}
 		index = Math.floorMod(index + delta, shots.size());
 		attachedOn = false; // every shot opens as the photo
+		pendingIntro = null;
 		rebuildWidgets();
 		resetView();
 		pendingPick = null;
@@ -634,12 +817,12 @@ public class ViewerScreen extends Screen {
 			return;
 		}
 		Library.Shot s = shot();
-		ShotMask mask = Highlights.mask(s);
+		ShotMask mask = viewerMask();
 		if (pendingPick != null && System.currentTimeMillis() - pendingPickAt > PICK_DELAY_MS) {
 			String k = pendingPick;
 			pendingPick = null;
 			if (Highlights.has(k)) {
-				Highlights.toggle(s, k);
+				toggleHighlight(k);
 			}
 		}
 
@@ -675,18 +858,35 @@ public class ViewerScreen extends Screen {
 		// is applied here (the scissor shows only the cropped part of the full image).
 		int areaCx = (width - infoW) / 2;
 		PanoramaView pv = pano();
-		Textures.Tex img = pv != null ? null : currentTex();
-		if (pv != null) {
+		if (pv != null && pendingIntro != null && (pv.ready() || pv.failed())) {
+			if (pv.ready()) {
+				pv.intro(pendingIntro);
+			}
+			pendingIntro = null;
+		}
+		boolean photoWhileLoading = pv != null && pendingIntro != null && !pv.ready();
+		Textures.Tex img = pv != null && !photoWhileLoading ? null : currentTex();
+		if (pv != null && !photoWhileLoading) {
 			int ax = 10;
 			int ay = TOP_H + 4;
 			int aw = width - infoW - 20;
 			int ah = height - ay - 10;
 			if (pv.ready()) {
+				List<dev.vadyanik.smartshots.storage.Outlines.Region> regions = new ArrayList<>();
+				if (mask != null) {
+					for (String key : highlightList()) {
+						var r = Highlights.region(key, false);
+						if (r != null) {
+							regions.add(r);
+						}
+					}
+				}
+				pv.setOverlays(regions);
 				g.enableScissor(ax, ay, ax + aw, ay + ah);
 				pv.draw(g, font, ax, ay, aw, ah, mouseX, mouseY);
 				g.disableScissor();
 				String hint = Component.translatable("smartshots.pano.hint").getString();
-				if (font.width(hint) + 12 < aw - Mth.clamp(aw / 4, 96, 200) - 24) {
+				if (!pv.transitioning() && font.width(hint) + 12 < aw - Mth.clamp(aw / 4, 96, 200) - 24) {
 					Ui.rect(g, ax + 6, ay + ah - 20, font.width(hint) + 10, 14, 0x90000000);
 					g.text(font, hint, ax + 11, ay + ah - 17, Theme.TEXT_DIM, false);
 				}
@@ -755,7 +955,14 @@ public class ViewerScreen extends Screen {
 
 	/** The most specific mask key under a screen point, or null. */
 	private String keyAt(double mx, double my) {
-		ShotMask mask = Highlights.mask(shot());
+		ShotMask mask = viewerMask();
+		if (pano != null && sphereActive()) {
+			if (mask == null || my <= TOP_H || mx >= width - infoW || !pano.ready()) {
+				return null;
+			}
+			double[] uv = pano.equirectAt(mx, my);
+			return uv == null ? null : mask.keyAt((int) Math.floor(uv[0] * mask.width), (int) Math.floor(uv[1] * mask.height));
+		}
 		Textures.Tex tex = currentTex();
 		if (mask == null || !tex.ready() || my <= TOP_H || mx >= width - infoW) {
 			return null;
@@ -790,7 +997,7 @@ public class ViewerScreen extends Screen {
 		int w = infoW - pad * 2;
 		int y = TOP_H + 6 - (int) infoScroll;
 		int startY = y;
-		ShotMeta m = s.meta;
+		ShotMeta m = infoMeta(s);
 
 		y = section(g, x, y, "smartshots.info.where");
 		y = wrapped(g, ShotInfo.where(s), x, y, w, Theme.TEXT);
@@ -856,7 +1063,7 @@ public class ViewerScreen extends Screen {
 		if (!players.isEmpty() || !entities.isEmpty() || !items.isEmpty() || !blocks.isEmpty() || signs) {
 			if (mask != null) {
 				y = wrapped(g, Component.translatable("smartshots.info.hint").getString(), x, y, w, Theme.TEXT_FAINT) + 4;
-			} else if (Highlights.unavailable(s)) {
+			} else if (Highlights.unavailable(maskTarget(), s.meta.time)) {
 				y = wrapped(g, Component.translatable("smartshots.info.no_mask").getString(), x, y, w, Theme.TEXT_FAINT) + 4;
 			}
 		}
@@ -1223,7 +1430,7 @@ public class ViewerScreen extends Screen {
 					}
 					if (Highlights.has(c.key)) {
 						Button.playButtonClickSound(minecraft.getSoundManager());
-						Highlights.toggle(shot(), c.key);
+						toggleHighlight(c.key);
 						return true;
 					}
 					return false;

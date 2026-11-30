@@ -177,6 +177,11 @@ public class GalleryScreen extends Screen {
 	 * Main thread: background work (the mask merge) changed a shot's stored metadata. Applies the
 	 * same change to the in-memory copies (library, open viewer) so they show it without a rescan.
 	 */
+	/** A mask was written for {@code file} (a shot or an attached panorama): the viewer may look again. */
+	public static void maskWritten(Path file) {
+		Highlights.maskWritten(file);
+	}
+
 	public static void onMetaUpdated(Path file, Consumer<ShotMeta> change) {
 		Set<ShotMeta> done = Collections.newSetFromMap(new IdentityHashMap<>());
 		if (library != null) {

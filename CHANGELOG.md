@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.23.0+mc26.3
+- Panoramas can be edited like normal shots, right inside the sphere: the editor (E) opens on the view
+  you are looking at, every tool draws there and stays put on the sphere when you look around. Look
+  around with the middle mouse button, Space+drag or the Move tool on empty space, zoom with the wheel;
+  the "Edited views" pills jump back to a view you drew in, so its edits can be changed again. Crop,
+  filter and spotlight are left out (they only make sense on a flat image). Works for panorama shots and
+  for the 360° panorama attached to a normal shot.
+- Outlines on panoramas: new panoramas get a mask like normal shots (all six directions), so players,
+  mobs, items, blocks and sign texts can be outlined on the sphere; clicking a chip of something out of
+  sight turns the view to it. An attached panorama lists everything it saw around you while it is shown.
+- Opening the panorama of a shot ("shot + 360°") is animated: the camera pulls back out of the photo
+  into the sphere, and flies back into the photo when you switch back.
+
 ## 1.22.1+mc26.3
 - Fixed: no screenshots got saved (F2, auto, players) for minutes after opening the gallery for the first
   time on 1.20+. Moving old balance shots to their own type rewrote a folder's whole metadata file once per

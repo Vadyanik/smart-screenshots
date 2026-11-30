@@ -90,7 +90,14 @@ public final class ShotMask {
 	// ---------------------------------------------------------------- paths
 
 	public static Path dataDir(Path shot) {
-		return shot.getParent().resolve(DATA_DIR);
+		Path parent = shot.getParent();
+		// Files that already live in the data folder (a shot's attached panorama) keep theirs there too.
+		return inDataDir(shot) ? parent : parent.resolve(DATA_DIR);
+	}
+
+	private static boolean inDataDir(Path file) {
+		Path parent = file.getParent();
+		return parent != null && parent.getFileName() != null && DATA_DIR.equals(parent.getFileName().toString());
 	}
 
 	public static Path maskPath(Path shot) {
@@ -98,7 +105,8 @@ public final class ShotMask {
 	}
 
 	public static Path originalPath(Path shot) {
-		return dataDir(shot).resolve(shot.getFileName().toString());
+		String name = shot.getFileName().toString();
+		return dataDir(shot).resolve(inDataDir(shot) ? name + ".orig" : name);
 	}
 
 	/** The image without baked outlines: the saved original when there is one, else the shot itself. */

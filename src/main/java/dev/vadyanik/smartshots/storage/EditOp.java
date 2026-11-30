@@ -50,6 +50,12 @@ public final class EditOp {
 	public String img;
 	/** Number of a counter marker. */
 	public int n;
+	/**
+	 * Panorama edits only: the view the op was drawn in, {yaw, pitch, vertical FOV, aspect} (yaw and
+	 * pitch relative to the panorama's center, see {@link Panorama#view}). Its points are then
+	 * normalized to that view, not to the equirectangular image; null on normal shots.
+	 */
+	public float[] v;
 
 	public EditOp() {
 	}
@@ -67,7 +73,18 @@ public final class EditOp {
 		o.text = text;
 		o.img = img;
 		o.n = n;
+		o.v = v;
 		return o;
+	}
+
+	/** Drawn in a panorama view ({@link #v}). */
+	public boolean inView() {
+		return v != null && v.length >= 4;
+	}
+
+	/** Same panorama view (by value). */
+	public boolean sameView(float[] view) {
+		return v != null && java.util.Arrays.equals(v, view);
 	}
 
 	/** A copy moved by (dx, dy) in normalized units. */
